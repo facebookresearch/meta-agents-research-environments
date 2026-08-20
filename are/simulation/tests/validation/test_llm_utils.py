@@ -310,6 +310,59 @@ class TestLLMChecker(unittest.TestCase):
         self.assertEqual(mock_judge.call_count, 3)
 
     @patch("are.simulation.validation.utils.llm_utils.LLMFunction")
+    def test_call_case_insensitive_success(self, mock_llm_function_class):
+        """Case variations of the success marker should still count as a vote."""
+        mock_judge = MagicMock()
+        mock_judge.return_value = "Some reasoning [[success]] more text"
+        mock_llm_function_class.return_value = mock_judge
+
+        checker = LLMChecker(
+            engine=self.mock_engine,
+            prompt_templates=self.mock_prompt_templates,
+            num_votes=1,
+        )
+
+        result = checker({"user_arg": "test"})
+
+        self.assertTrue(result)
+
+    @patch("are.simulation.validation.utils.llm_utils.LLMFunction")
+    def test_call_case_insensitive_failure(self, mock_llm_function_class):
+        """Case variations of the failure marker should still count as a vote."""
+        mock_judge = MagicMock()
+        mock_judge.return_value = "Some reasoning [[FAILURE]] more text"
+        mock_llm_function_class.return_value = mock_judge
+
+        checker = LLMChecker(
+            engine=self.mock_engine,
+            prompt_templates=self.mock_prompt_templates,
+            num_votes=1,
+        )
+
+        result = checker({"user_arg": "test"})
+
+        self.assertIs(result, False)
+
+    @patch("are.simulation.validation.utils.llm_utils.LLMFunction")
+    def test_call_case_insensitive_boolean_markers(self, mock_llm_function_class):
+        """Case-insensitive matching also applies to [[True]]/[[False]] markers."""
+        mock_judge = MagicMock()
+        mock_judge.return_value = "Response with [[true]] marker"
+        mock_llm_function_class.return_value = mock_judge
+
+        checker = LLMChecker(
+            engine=self.mock_engine,
+            prompt_templates=self.mock_prompt_templates,
+            num_votes=1,
+            success_str="[[True]]",
+            failure_str="[[False]]",
+        )
+
+        result = checker({"user_arg": "test"})
+
+        self.assertTrue(result)
+
+    @patch("are.simulation.validation.utils.llm_utils.LLMFunction")
     def test_call_custom_success_failure_strings(self, mock_llm_function_class):
         mock_judge = MagicMock()
         mock_judge.return_value = "Response with [[True]] marker"

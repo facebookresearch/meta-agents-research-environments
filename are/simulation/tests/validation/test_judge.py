@@ -192,6 +192,48 @@ class TestInContextJudge(unittest.TestCase):
                         self.assertTrue(result)
                         self.config.engine.assert_called_once()
 
+    def test_inner_call_case_insensitive_uppercase_markers(self):
+        """Uppercase variants of the success/failure markers should be parsed."""
+        # Initialize state
+        with patch(
+            "are.simulation.validation.judge.extract_oracle_events"
+        ) as mock_extract_oracle:
+            with patch(
+                "are.simulation.validation.judge.extract_tasks"
+            ) as mock_extract_tasks:
+                with patch(
+                    "are.simulation.validation.judge.extract_user_details"
+                ) as mock_extract_user:
+                    mock_extract_oracle.return_value = ([], {})
+                    mock_extract_tasks.return_value = ["task1"]
+                    mock_extract_user.return_value = self.user_details
+                    self.judge.initialize_state(self.scenario)
+
+        # Mock update_state and build_user_prompt
+        with patch.object(self.judge, "update_state"):
+            with patch.object(
+                self.judge, "build_user_prompt", return_value="User prompt"
+            ):
+                with patch.object(
+                    type(self.judge.state),
+                    "current_turn_agent_events",
+                    new=[],
+                ):
+                    with patch.object(
+                        type(self.judge.state),
+                        "current_turn_oracle_events",
+                        new=[],
+                    ):
+                        # Uppercase variant of the success marker
+                        self.config.engine.return_value = ("[[Success]]", None)
+                        result = self.judge.inner_call(self.env)
+                        self.assertTrue(result)
+
+                        # Uppercase variant of the failure marker
+                        self.config.engine.return_value = ("[[Failure]]", None)
+                        result = self.judge.inner_call(self.env)
+                        self.assertIs(result, False)
+
     def test_call(self):
         # Mock inner_call
         with patch.object(self.judge, "inner_call") as mock_inner:

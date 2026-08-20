@@ -139,9 +139,10 @@ class LLMChecker(LLMFunctionBase):
             # Parse the response
             if response is None:
                 continue
-            if self.success_str in response:
+            response_lower = response.lower()
+            if self.success_str.lower() in response_lower:
                 votes.append(True)
-            elif self.failure_str in response:
+            elif self.failure_str.lower() in response_lower:
                 votes.append(False)
         if len(votes) == 0:
             return None
