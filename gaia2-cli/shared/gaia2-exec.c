@@ -117,6 +117,8 @@ int main(int argc, char *argv[]) {
     setenv("HOME", "/var/gaia2", 1);
     /* State directory the tools operate on. */
     setenv("GAIA2_STATE_DIR", "/var/gaia2/state", 1);
+    /* Do not load packages from the per-user Python site. */
+    setenv("PYTHONNOUSERSITE", "1", 1);
 
     /* Restore the locale/timezone allowlist. */
     for (int i = 0; i < n_saved; i++) {
