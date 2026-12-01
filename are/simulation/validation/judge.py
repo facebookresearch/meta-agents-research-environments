@@ -208,9 +208,10 @@ class InContextJudge(BaseJudge):
         # Parse the response
         if response is None:
             return None
-        if "[[success]]" in response:
+        response_lower = response.lower()
+        if "[[success]]" in response_lower:
             return True
-        elif "[[failure]]" in response:
+        elif "[[failure]]" in response_lower:
             return False
         return None
 
