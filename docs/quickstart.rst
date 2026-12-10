@@ -160,9 +160,9 @@ The agent needs a model to work, to use a specific model for the inference, you'
 
       .. code-block:: bash
 
-         are-benchmark run --hf meta-agents-research-environments/gaia2 --hf_split validation \
+         are-benchmark run --hf meta-agents-research-environments/gaia2 --hf-split validation \
          --model your-local-model --provider local \
-         --endpoint "http://localhost:8000" --agent default
+         --endpoint "http://localhost:8000/v1" --agent default
 
    .. tab-item:: Other models
 
