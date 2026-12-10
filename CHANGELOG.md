@@ -22,6 +22,7 @@
 Thanks @callanwu, @rudycelekli, @vishalhabib99 and @xiao98.
 
 ### Added
+- `are-benchmark` checks that the agent and judge models answer before any scenario runs, and names the one that doesn't (#20).
 - gaia2-cli: `[judge].temperature`, for judge models that reject the default of 0 (#129).
 
 ### Security

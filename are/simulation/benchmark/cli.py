@@ -14,7 +14,9 @@ from pathlib import Path
 import click
 
 from are.simulation.agents.agent_builder import AppAgentBuilder
+from are.simulation.agents.are_simulation_agent_config import LLMEngineConfig
 from are.simulation.benchmark.gaia2_submission import handle_gaia2_run
+from are.simulation.benchmark.model_check import check_models_reachable
 from are.simulation.benchmark.report_stats import (
     combine_results_to_dataframe,
     generate_json_stats_report,
@@ -435,6 +437,19 @@ def main(
     # Set default judge_provider to match model_provider if not specified
     if judge_provider is None:
         judge_provider = provider
+
+    # Stop before any scenario runs if a model the run needs does not answer.
+    # Oracle runs use neither model; judge runs only use the judge.
+    check_models_reachable(
+        agent_config=None
+        if oracle or command == "judge"
+        else LLMEngineConfig(model_name=model, provider=provider, endpoint=endpoint),
+        judge_config=None
+        if oracle
+        else LLMEngineConfig(
+            model_name=judge_model, provider=judge_provider, endpoint=judge_endpoint
+        ),
+    )
 
     # Handle gaia2-run command
     if command == "gaia2-run":
