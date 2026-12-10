@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.3.0 (unreleased)
+
+**Scores change**: `are-benchmark` now parses every judge verdict. Results from 1.2.0 and earlier under-count — re-run them before comparing with 1.3.0 or with the paper.
+
+### Fixed
+- Judge: `[[True]]`/`[[False]]` verdicts were never parsed — the LLM engines lowercase `True`/`False` in every reply — so the sanity, signature, tone and cab checkers rejected valid answers, emails, messages and rides. Unparsable verdicts now log a warning (#29, #124). Thanks @rudycelekli, @tshu-w, @sacrusha and @bhavishya-pohani.
+- Benchmark stats: a crashed run is reported as an exception run instead of a validated failure, and stays out of the success rate (#21, #125).
+- `are-gui` crashed on import after `pip install "meta-agents-research-environments[gui]"` (graphql-core 3.3 with strawberry-graphql 0.275).
+- Remote filesystem accesses are cached: no more Hugging Face 429s when loading `gaia2_filesystem` (#19, #24).
+- Email app: off-by-one in `total_returned_emails` (#30).
+- Cached filesystem: race condition on concurrent access to the same file.
+- README: `--hf-split`, not `--hf_split` (#15).
+
+### Security
+- Dependencies with known advisories bumped: litellm 1.113.1, pillow 13.0.0, datasets 5.0.1, fsspec 2026.6.0, huggingface-hub 1.13.0, mcp 1.30.0, pydantic 2.14.4, python-dotenv 1.2.4, mammoth 1.13.1, pdfminer.six 20260107.
+- GUI extra: fastapi 0.166.0, starlette 1.10.0, strawberry-graphql 0.345.3, pypdf 6.21.4.
+- `uv.lock` refreshed for the root project and the four gaia2-cli packages.
+
+### Changed
+- Requires Python 3.11 or later: 3.10 reached end of life in October 2026, and pillow 13 needs 3.11.
+- CI runs the Python, TypeScript and docs checks on pull requests, forks included.

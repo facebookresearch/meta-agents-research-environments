@@ -14,8 +14,8 @@ from huggingface_hub import (
     ChatCompletionOutputComplete,
     InferenceClient,
 )
+from huggingface_hub.errors import HfHubHTTPError
 from pydantic import BaseModel
-from requests.exceptions import HTTPError
 
 from are.simulation.agents.llm.llm_engine import LLMEngine
 from are.simulation.agents.llm.types import MessageRole
@@ -31,17 +31,13 @@ ATTEMPTS = int(os.getenv("LLMENGINE_ATTEMPTS", "5"))
 
 def _is_retryable_http_error(error: Exception) -> bool:
     """Check if an HTTP error should be retried based on status code."""
-    # Only apply this logic to HTTPError instances
-    if not isinstance(error, HTTPError):
+    # Only apply this logic to Hugging Face Hub HTTP errors
+    if not isinstance(error, HfHubHTTPError):
         return False
 
-    if hasattr(error, "response") and hasattr(error.response, "status_code"):
-        status_code = error.response.status_code
-        # Don't retry 4xx client errors (400-499)
-        # These indicate client-side issues that won't be resolved by retrying
-        return not (400 <= status_code < 500)
-    # If we can't determine the status code, err on the side of retrying
-    return True
+    # Don't retry 4xx client errors (400-499)
+    # These indicate client-side issues that won't be resolved by retrying
+    return not (400 <= error.response.status_code < 500)
 
 
 class HuggingFaceModelConfig(BaseModel):
@@ -107,7 +103,7 @@ class HuggingFaceLLMEngine(LLMEngine):
     @retryable(
         n_attempts=ATTEMPTS,
         sleep_time_s=BACKOFF_SECONDS,
-        exceptions=(HTTPError,),
+        exceptions=(HfHubHTTPError,),
         retry_condition=_is_retryable_http_error,
     )
     def chat_completion(

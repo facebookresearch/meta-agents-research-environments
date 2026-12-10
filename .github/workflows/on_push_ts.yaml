@@ -2,6 +2,8 @@ name: Check Typescript Code
 run-name: On Push TS check - ${{ github.ref_name }} by ${{ github.actor }}
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_call:
     inputs:
       working-directory:
