@@ -138,7 +138,7 @@ are-benchmark run --hf meta-agents-research-environments/gaia2 --hf-split  valid
 # Local deployment
 are-benchmark run --hf meta-agents-research-environments/gaia2 --hf-split  validation \
   --model your-local-model --provider local \
-  --endpoint "http://localhost:8000" --agent default
+  --endpoint "http://localhost:8000/v1" --agent default
 ```
 
 For detailed information on configuring different model providers, environment variables, and advanced options, see the [LLM Configuration Guide](https://facebookresearch.github.io/meta-agents-research-environments/user_guide/llm_configuration.html).

@@ -11,7 +11,18 @@
 - Remote filesystem accesses are cached: no more Hugging Face 429s when loading `gaia2_filesystem` (#19, #24).
 - Email app: off-by-one in `total_returned_emails` (#30).
 - Cached filesystem: race condition on concurrent access to the same file.
-- README: `--hf-split`, not `--hf_split` (#15).
+- README and quickstart: `--hf-split`, not `--hf_split` (#15).
+- `--provider local` works with any model name. Point `--endpoint` at the server's OpenAI-compatible base URL, `/v1` included (#8).
+- `--endpoint` is forwarded to the providers routed through Hugging Face, `openai` included (#11, #128).
+- An unresolvable placeholder no longer drops the event's remaining arguments (#127).
+- MCP tools marked `readOnlyHint: false` are recorded as write events, so validation sees them (#120).
+- gaia2-cli: a failed judge LLM call is reported as an error — out of the pass rate and re-run by `--retry` — instead of a FAIL (#130).
+- gaia2-cli: the trace viewer no longer drops a scenario whose LLM reply has `usage: null` (#119, #126).
+
+Thanks @callanwu, @rudycelekli, @vishalhabib99 and @xiao98.
+
+### Added
+- gaia2-cli: `[judge].temperature`, for judge models that reject the default of 0 (#129).
 
 ### Security
 - Dependencies with known advisories bumped: litellm 1.113.1, pillow 13.0.0, datasets 5.0.1, fsspec 2026.6.0, huggingface-hub 1.13.0, mcp 1.30.0, pydantic 2.14.4, python-dotenv 1.2.4, mammoth 1.13.1, pdfminer.six 20260107.
