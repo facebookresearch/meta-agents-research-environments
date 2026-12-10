@@ -46,6 +46,13 @@ make gaia2-hermes
 make gaia2-oc
 ```
 
+The base image installs the exact Python package versions listed in
+[`cli/image-constraints.txt`](cli/image-constraints.txt), so rebuilding a
+commit reproduces its judge stack; the file's header says how to refresh
+them. Every file is copied into the images with an explicit mode, so a
+checkout made under a restrictive umask (such as `0007`) still builds images
+whose `gaia2` and `agent` users can read what they need.
+
 ### 3. Pick a ready-made config
 
 - [`runner/examples/quickstart_hermes.toml`](runner/examples/quickstart_hermes.toml) if you want the same Anthropic `search` pass@1 setup on Hermes
@@ -152,6 +159,8 @@ gaia2-cli/
   format, and CLI details
 - [runner/README.md#sequential-runs](runner/README.md#sequential-runs) for
   sequential runs, which chain the scenarios of each universe (OpenClaw)
+- [runner/README.md#judge-only-task-text](runner/README.md#judge-only-task-text)
+  for grading audio-prompt scenarios against the original prompt text
 - [runner/TRACE_FORMAT.md](runner/TRACE_FORMAT.md) for the raw trace contract
 - [containers/openclaw/README.md](containers/openclaw/README.md) for OpenClaw
   internals and debugging

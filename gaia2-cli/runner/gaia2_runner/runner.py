@@ -26,6 +26,12 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from gaia2_core.judge_context import (
+    JudgeContextError,
+    check_user_turn_ids,
+    judge_context_sidecar_path,
+    load_judge_context,
+)
 
 from gaia2_runner.events_converter import convert_events_jsonl
 from gaia2_runner.launcher import ContainerLauncher
@@ -39,6 +45,11 @@ _RESET = "\033[0m"
 DEFAULT_RESPONSE_TIMEOUT = 600
 # Timeout for waiting for adapter health (seconds)
 DEFAULT_HEALTH_TIMEOUT = 120
+# Seconds the adapter may keep answering "waiting" (no daemon_status.json yet)
+# once polling starts. gaia2-eventd writes its first status within seconds of
+# starting, before the adapter even reports ready, so a daemon still silent
+# after this long died before it could report (and never sent the task).
+DEFAULT_DAEMON_STARTUP_TIMEOUT = 120
 
 # Container path where the LLM trace is written (read back by _extract_trace_file)
 _CONTAINER_TRACE_PATH = "/tmp/trace.jsonl"
@@ -56,6 +67,8 @@ _CONTAINER_LOGS_DIR = "/var/gaia2/logs"
 _CONTAINER_JUDGMENTS_PATH = "/var/gaia2/logs/judgments.jsonl"
 _LEGACY_CONTAINER_JUDGMENTS_PATH = "/var/gaia2/state/judgments.jsonl"
 _TERMINAL_DAEMON_STATUSES = frozenset({"complete", "stopped", "error"})
+# Returned by _poll_for_response when the daemon never wrote a status.
+_DAEMON_MISSING = "daemon_missing"
 _POLL_FAILURE_SHORTCIRCUIT_THRESHOLD = 5
 
 # App state carried between chained scenarios (sequential runs). The init
@@ -187,6 +200,12 @@ class ContainerRunner:
         container_id = None
         artifact_dir: Path | None = None
         try:
+            # Fail before launching if the judge-only task text is malformed;
+            # the launcher installs it for gaia2-eventd.
+            judge_context_turns = self._judge_context_turns(
+                scenario_path, scenario_data
+            )
+
             effective_env = self._build_container_env(
                 scenario_data, container_env, output_dir
             )
@@ -258,8 +277,20 @@ class ContainerRunner:
             poll_elapsed = time.monotonic() - poll_start
             timed_out = poll_elapsed >= effective_timeout - 1
 
+            # A daemon that stopped with an error says why; an empty run is
+            # then expected and must not hide that reason.
+            daemon_error = self._daemon_error(self._last_daemon_status)
+            if daemon_error is None and daemon_status == _DAEMON_MISSING:
+                daemon_error = (
+                    "gaia2-eventd wrote no status within "
+                    f"{DEFAULT_DAEMON_STARTUP_TIMEOUT}s of the adapter becoming "
+                    "ready, so it most likely failed to start and the task was "
+                    "never sent"
+                )
             events_raw, agent_response = self._collect_events(
-                container_id, agent_response
+                container_id,
+                agent_response,
+                require_activity=daemon_error is None,
             )
 
             artifact_dir = self._ensure_artifact_dir(output_dir, scenario_id)
@@ -319,13 +350,37 @@ class ContainerRunner:
                     "In-container judgment: %s",
                     "PASS" if success else "FAIL",
                 )
+                applied = daemon_status.get("judge_context_turns", 0)
+                if judge_context_turns and applied != judge_context_turns:
+                    # The verdict graded what the agent was sent (e.g. an
+                    # audio carrier string), not the original prompt.
+                    error_msg = (
+                        f"Judge context covers {judge_context_turns} user "
+                        f"turn(s) but gaia2-eventd applied {applied}: the "
+                        "image may predate judge-context support (rebuild "
+                        "it) or the launcher did not mount the judge context"
+                    )
+                    logger.error("%s: %s", scenario_id, error_msg)
+                    result = {
+                        "scenario_id": scenario_id,
+                        "success": None,
+                        "error": error_msg,
+                        "num_agent_events": result["num_agent_events"],
+                        "agent_response": agent_response,
+                    }
             else:
                 # No judgment — the daemon never saw a turn boundary
                 # (no send_message_to_user in events.jsonl), or it
                 # hit the idle timeout waiting for agent activity.
                 ds = daemon_status.get("status", "unknown")
                 num_events = len(convert_events_jsonl(events_raw))
-                if ds == "error":
+                daemon_error = self._daemon_error(daemon_status) or daemon_error
+                if daemon_error is not None:
+                    error_msg = (
+                        f"Daemon error: {daemon_error} "
+                        f"({num_events} tool calls; see eventd.log)"
+                    )
+                elif ds == "error":
                     error_msg = (
                         f"Daemon error: no turn boundary detected "
                         f"({num_events} tool calls, idle timeout or agent stuck)"
@@ -344,7 +399,7 @@ class ContainerRunner:
                     scenario_id,
                     error_msg,
                 )
-                if timed_out and scenario_duration is not None:
+                if timed_out and scenario_duration is not None and daemon_error is None:
                     # Agent exceeded the scenario's declared duration
                     # (e.g. 330s for time scenarios) plus a 60s buffer.
                     # This is a model failure, not an infra error.
@@ -560,6 +615,45 @@ class ContainerRunner:
 
         return scenario_path, scenario_data, scenario_id
 
+    @staticmethod
+    def _judge_context_turns(
+        scenario_path: Path,
+        scenario_data: dict[str, Any],
+    ) -> int:
+        """Validate the scenario's judge context; return how many turns it covers.
+
+        The judge context (``<scenario stem>.judge_context.json`` next to the
+        scenario, see ``gaia2_core.judge_context``) holds the original text of
+        user turns the agent receives in another form, such as audio.  Returns
+        0 when there is none.
+
+        Raises:
+            JudgeContextError: It is world-readable, malformed, or names events
+                that are not user turns of this scenario.
+        """
+        sidecar = judge_context_sidecar_path(scenario_path)
+        texts = load_judge_context(sidecar, missing_ok=True)
+        if texts is None:
+            return 0
+        mode = sidecar.stat().st_mode & 0o777
+        if mode & 0o004:
+            # Inside the container the agent would be "other" too, and the
+            # init entrypoint refuses to start; say so before launching.
+            raise JudgeContextError(
+                f"judge context {sidecar} is readable by every user (mode "
+                f"{mode:04o}); chmod 600 it so the agent cannot read it"
+            )
+        user_turn_ids = {
+            str(ev.get("event_id"))
+            for ev in scenario_data.get("events") or []
+            if isinstance(ev, dict)
+            and ev.get("event_type") == "USER"
+            and (ev.get("action") or {}).get("function") == "send_message_to_agent"
+        }
+        check_user_turn_ids(texts, user_turn_ids)
+        logger.info("Judge context: original text for %d user turn(s)", len(texts))
+        return len(texts)
+
     def _build_container_env(
         self,
         scenario_data: dict[str, Any],
@@ -640,6 +734,8 @@ class ContainerRunner:
         self,
         container_id: str,
         agent_response: str | None,
+        *,
+        require_activity: bool = True,
     ) -> tuple[str, str | None]:
         """Extract events.jsonl and resolve the agent response.
 
@@ -647,14 +743,15 @@ class ContainerRunner:
         polling loop didn't catch it (e.g. race condition).
 
         Returns (events_raw, resolved_agent_response).
-        Raises RuntimeError if the agent produced no response and no events.
+        Raises RuntimeError if the agent produced no response and no events,
+        unless *require_activity* is False (the daemon already reported why).
         """
         events_raw = self._read_events_jsonl(container_id)
 
         if not agent_response:
             agent_response = self._extract_response_from_events(events_raw)
 
-        if not agent_response and not events_raw.strip():
+        if require_activity and not agent_response and not events_raw.strip():
             raise RuntimeError(
                 "Agent produced no response and no events (container or LLM failure)"
             )
@@ -728,22 +825,29 @@ class ContainerRunner:
         interval: float = 2.0,
         activity_timeout: float = 600.0,
         container_id: str | None = None,
+        startup_timeout: float = DEFAULT_DAEMON_STARTUP_TIMEOUT,
     ) -> tuple[str | None, str]:
         """Poll GET /status until the daemon reports scenario completion.
 
         The daemon writes ``daemon_status.json`` with its progress:
         ``{"status": "running"|"complete"|"stopped"|"error", "turn": N,
-        "nb_turns": M, "last_response": "..."}``.
+        "nb_turns": M, "last_response": "..."}``, plus ``"error"`` with the
+        reason when it stops because it cannot run the scenario.
 
-        The adapter serves it via ``GET /status``.  This method polls
-        until ``status`` is a terminal value or *timeout* expires.
+        The adapter serves it via ``GET /status``, answering
+        ``{"status": "waiting"}`` until the file exists.  This method polls
+        until ``status`` is a terminal value or *timeout* expires.  If the
+        adapter still answers ``"waiting"`` after *startup_timeout*, the
+        daemon never started and polling stops early.
 
         Returns ``(agent_response, daemon_status)`` where *daemon_status*
         is the last observed status string (``"complete"``, ``"error"``,
-        ``"timeout"``, etc.).
+        ``"timeout"``, ``"daemon_missing"``, etc.).
         """
         deadline = time.monotonic() + timeout
         activity_deadline = time.monotonic() + activity_timeout
+        startup_deadline = time.monotonic() + startup_timeout
+        daemon_reported = False
         last_turn = -1
         last_num_events = -1
         last_response: str | None = None
@@ -752,12 +856,15 @@ class ContainerRunner:
 
         def observe_status(data: dict[str, Any], *, source: str) -> str:
             nonlocal activity_deadline
+            nonlocal daemon_reported
             nonlocal daemon_status
             nonlocal last_num_events
             nonlocal last_response
             nonlocal last_turn
 
             daemon_status = data.get("status", "waiting")
+            if daemon_status != "waiting":
+                daemon_reported = True
             turn = data.get("turn", 0)
             nb_turns = data.get("nb_turns", 1)
             num_events = data.get("num_events", 0)
@@ -798,6 +905,17 @@ class ContainerRunner:
                 daemon_status = observe_status(data, source="adapter")
                 if daemon_status in _TERMINAL_DAEMON_STATUSES:
                     return last_response, daemon_status
+                if (
+                    daemon_status == "waiting"
+                    and not daemon_reported
+                    and time.monotonic() > startup_deadline
+                ):
+                    logger.warning(
+                        "Adapter is up but gaia2-eventd wrote no status for "
+                        "%.0fs — it probably failed to start (see eventd.log)",
+                        startup_timeout,
+                    )
+                    return last_response, _DAEMON_MISSING
 
             except Exception as exc:
                 consecutive_poll_failures += 1
@@ -827,6 +945,19 @@ class ContainerRunner:
 
         logger.warning("Timed out waiting for daemon completion after %ds", timeout)
         return last_response, "timeout"
+
+    @staticmethod
+    def _daemon_error(daemon_status: Mapping[str, Any] | None) -> str | None:
+        """Return the reason a daemon gave for stopping with ``status="error"``.
+
+        gaia2-eventd records it in ``daemon_status.json`` when it cannot run
+        the scenario at all (e.g. its setup failed), so nothing will happen
+        until the activity timeout.
+        """
+        if not daemon_status or daemon_status.get("status") != "error":
+            return None
+        error = daemon_status.get("error")
+        return str(error) if error else None
 
     @staticmethod
     def _read_daemon_status_file(path: Path) -> dict[str, Any] | None:

@@ -15,7 +15,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import time
+import traceback
 import uuid
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,10 @@ from gaia2_cli.daemon.channel import FileChannelAdapter
 from gaia2_cli.daemon.cli_executor import build_cli_cmd, run_cli
 
 logger = logging.getLogger(__name__)
+
+# Fatal errors are reported in daemon_status.json, which the adapter serves on
+# GET /status; keep them to a line or two.
+_MAX_STATUS_ERROR_CHARS = 500
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -78,6 +84,24 @@ def _action_to_event_dict(action: dict[str, Any]) -> dict[str, Any]:
         "successors": [],
         "dependencies": [],
     }
+
+
+def _describe(exc: BaseException) -> str:
+    """One-line summary of an exception for the status file.
+
+    ``Type: message (at file.py:line in function)``, naming the innermost
+    frame: a bare ``FileNotFoundError`` from ``ssl.py`` points at a CA bundle,
+    the same error from the loader at the scenario.
+    """
+    message = " ".join(str(exc).split())
+    summary = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    frames = traceback.extract_tb(exc.__traceback__)
+    if frames:
+        frame = frames[-1]
+        summary += (
+            f" (at {os.path.basename(frame.filename)}:{frame.lineno} in {frame.name})"
+        )
+    return summary
 
 
 def _is_send_message_to_user(entry: dict[str, Any]) -> bool:
@@ -161,12 +185,15 @@ class Gaia2EventDaemon:
         self._notification_mode = notification_mode
         self._time_speed = time_speed
         self._idle_timeout = idle_timeout
+        # User turns graded against judge-only text (gaia2_core.judge_context)
+        self._judge_context_turns: int = 0
 
         self._last_event_offset: int = 0  # byte offset into events.jsonl
         self._turn_count: int = 0
         self._total_events: int = 0  # total agent events processed
         self._running: bool = False
         self._last_agent_response: str | None = None
+        self._fatal_error: str | None = None  # reported as "error" in the status
 
         # Channel adapter (created in setup)
         self._channel: FileChannelAdapter | None = None
@@ -219,6 +246,20 @@ class Gaia2EventDaemon:
             len(loader.events),
             len(loader.app_name_to_class),
         )
+
+        # ---- Judge-only task text ------------------------------------------
+        from gaia2_core.judge_context import JudgeContextError
+
+        try:
+            self._apply_judge_context(loader)
+        except JudgeContextError as e:
+            # Grading the carrier text instead would be silently wrong; stop
+            # now so the runner sees status=error without the idle timeout.
+            # The message names paths and event ids, never the text.
+            self._fatal_error = f"Invalid judge context: {e}"
+            logger.error("%s", self._fatal_error)
+            self._write_status("error")
+            raise
 
         # ---- Create EventProcessor and build turn triggers ----------------
         processor = EventProcessor(
@@ -288,6 +329,57 @@ class Gaia2EventDaemon:
         logger.info("Using file channel adapter")
         logger.info("Setup complete")
         self._write_status("running")
+
+    def _apply_judge_context(self, loader: Any) -> None:
+        """Judge listed USER turns against the original text in the side file.
+
+        The side file (``$GAIA2_JUDGE_CONTEXT``, default
+        ``/var/gaia2/judge_context.json``) carries the text of user turns the
+        agent receives in another form, such as audio behind a neutral
+        carrier string.  It must be ``0600`` and owned by the daemon user: the
+        agent may share the daemon's group.  Only counts and paths are
+        logged, never the text, because the agent can read this log.
+
+        Without the file the judge sees exactly what it always did.  A judge
+        context next to the scenario file is the host-side convention
+        (``ScenarioLoader`` reads it for offline re-judging); the daemon
+        ignores it so that its grading depends only on the private copy.
+
+        Raises:
+            JudgeContextError: The file is unreadable, not private, malformed,
+                or names events that are not user turns of this scenario.
+        """
+        from gaia2_core.judge_context import (
+            JUDGE_CONTEXT_ENV,
+            JudgeContextError,
+            judge_context_sidecar_path,
+            load_judge_context,
+            resolve_judge_context_path,
+        )
+
+        path = resolve_judge_context_path()
+        texts = load_judge_context(path, missing_ok=True, require_private=True)
+        if texts is None:
+            if loader.judge_texts:
+                logger.warning(
+                    "Ignoring %s: gaia2-eventd reads the judge context only "
+                    "from %s (set $%s to change it)",
+                    judge_context_sidecar_path(self.scenario_path),
+                    path,
+                    JUDGE_CONTEXT_ENV,
+                )
+                loader.set_judge_context({})
+            return
+        try:
+            loader.set_judge_context(texts)
+        except JudgeContextError as e:
+            raise JudgeContextError(f"judge context {path}: {e}") from None
+        self._judge_context_turns = len(texts)
+        logger.info(
+            "Judge context: original task text for %d user turn(s) from %s",
+            len(texts),
+            path,
+        )
 
     def _create_judge(self, loader: Any, processor: Any) -> Any:
         """Create a Judge from oracle data.
@@ -427,9 +519,9 @@ class Gaia2EventDaemon:
 
         try:
             self._run_file()
-        except Exception:
+        except Exception as exc:
             logger.exception("Daemon crashed")
-            self.shutdown("error")
+            self.shutdown("error", error=f"gaia2-eventd crashed: {_describe(exc)}")
 
     def _noproxy_urlopen(
         self, url: str, data: bytes | None = None, timeout: float = 10
@@ -476,6 +568,11 @@ class Gaia2EventDaemon:
         if self.notify_url:
             if not self._wait_for_notify_url():
                 logger.error("Aborting: adapter not available")
+                self.shutdown(
+                    "error",
+                    error=f"adapter at {self.notify_url} never reported a "
+                    "connected agent, so the task was not sent",
+                )
                 return
 
         # Send initial user message if available
@@ -645,9 +742,15 @@ class Gaia2EventDaemon:
 
             time.sleep(self.poll_interval)
 
-    def shutdown(self, status: str = "complete") -> None:
-        """Stop the daemon."""
+    def shutdown(self, status: str = "complete", error: str | None = None) -> None:
+        """Stop the daemon.
+
+        *error* says why a daemon stopped with ``status="error"``; it is
+        written to the status file so the runner can report it.
+        """
         self._running = False
+        if error:
+            self._fatal_error = error[:_MAX_STATUS_ERROR_CHARS]
         self._write_status(status)
         logger.info("gaia2-eventd shut down (status=%s)", status)
 
@@ -722,12 +825,18 @@ class Gaia2EventDaemon:
         }
         if self._last_agent_response:
             data["last_response"] = self._last_agent_response
+        if self._judge_context_turns:
+            # A count only: the runner checks the judge context it supplied
+            # was applied. The text never leaves the daemon.
+            data["judge_context_turns"] = self._judge_context_turns
         if self._final_judgment is not None:
             data["judgment"] = {
                 "success": self._final_judgment.success,
                 "failure_reason": self._final_judgment.failure_reason,
                 "inconclusive": getattr(self._final_judgment, "inconclusive", False),
             }
+        if self._fatal_error is not None:
+            data["error"] = self._fatal_error
         status_path = self.log_dir / "daemon_status.json"
         tmp_path = status_path.with_suffix(".json.tmp")
         try:
@@ -1371,7 +1480,14 @@ def main(
     )
 
     logger.info("Setting up daemon... (log: %s)", log_path)
-    daemon.setup()
+    try:
+        daemon.setup()
+    except Exception as exc:
+        # Nothing sends the task once setup fails, and without a terminal
+        # status the runner cannot tell a dead daemon from a slow agent.
+        logger.exception("Daemon setup failed")
+        daemon.shutdown("error", error=f"gaia2-eventd setup failed: {_describe(exc)}")
+        sys.exit(1)
 
     logger.info("Starting daemon...")
     try:
