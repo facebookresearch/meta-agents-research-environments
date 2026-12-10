@@ -168,10 +168,9 @@ def test_retryable_http_error_use_case():
         if not isinstance(error, HTTPError):
             return False
 
-        if hasattr(error, "response") and hasattr(error.response, "status_code"):
-            status_code = error.response.status_code
+        if error.response is not None:
             # Don't retry 4xx client errors (400-499)
-            return not (400 <= status_code < 500)
+            return not (400 <= error.response.status_code < 500)
         return True
 
     call_count = 0
@@ -335,9 +334,8 @@ def test_retryable_non_http_error_with_http_condition():
         if not isinstance(error, HTTPError):
             return False
 
-        if hasattr(error, "response") and hasattr(error.response, "status_code"):
-            status_code = error.response.status_code
-            return not (400 <= status_code < 500)
+        if error.response is not None:
+            return not (400 <= error.response.status_code < 500)
         return True
 
     call_count = 0

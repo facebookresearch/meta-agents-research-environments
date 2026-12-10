@@ -53,7 +53,11 @@ class Mutation:
 
     @strawberry.mutation
     @make_async
-    def set_agent_name(self, agent_id: str | None, session_id: str) -> JSON | None:
+    def set_agent_name(
+        self,
+        agent_id: str | None,
+        session_id: str,  # type: ignore
+    ) -> JSON | None:  # type: ignore
         """Set the agent name for a simulation session.
 
         :param agent_id: The unique identifier of the agent to set, or None to clear
@@ -72,8 +76,10 @@ class Mutation:
     @strawberry.mutation
     @make_async
     def set_agent_config(
-        self, agent_config: JSON | None, session_id: str
-    ) -> JSON | None:
+        self,
+        agent_config: JSON | None,  # type: ignore
+        session_id: str,  # type: ignore
+    ) -> JSON | None:  # type: ignore
         """Set the agent configuration for a simulation session.
 
         :param agent_config: The agent configuration as JSON, or None to clear
