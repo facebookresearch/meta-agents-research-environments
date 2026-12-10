@@ -5,7 +5,11 @@ import { appendFileSync } from "node:fs";
 import { setDefaultResultOrder } from "node:dns";
 import { EnvHttpProxyAgent, setGlobalDispatcher } from "/opt/chatbot/node_modules/undici/index.js";
 
-import { classifyLlmRequest } from "./launch_request_utils.mjs";
+import {
+  classifyLlmRequest,
+  forwardedReasoning,
+  reasoningForwardingEnabled,
+} from "./launch_request_utils.mjs";
 
 // Force IPv4-first DNS resolution. Some hosts advertise unusable IPv6 routes
 // ahead of IPv4, which can turn outbound API calls into avoidable timeouts.
@@ -65,6 +69,10 @@ function sseChunk(meta, choices) {
 // After we strip stream from the request for OpenAI-compatible backends, we
 // wrap the non-streaming JSON response as SSE ChatCompletionChunk events.
 
+if (!reasoningForwardingEnabled(process.env)) {
+  console.error("[launch.mjs] reasoning not forwarded to OpenClaw (GAIA2_OPENCLAW_FORWARD_REASONING=0)");
+}
+
 function completionToSSE(json) {
   const meta = {
     id: json.id || "chatcmpl-" + Date.now(),
@@ -78,8 +86,9 @@ function completionToSSE(json) {
     const idx = choice.index || 0;
     const hasToolCalls = Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
     sse += sseChunk(meta, [{ index: idx, finish_reason: null, delta: { role: msg.role || "assistant", content: "" } }]);
-    if (msg.reasoning) {
-      sse += sseChunk(meta, [{ index: idx, finish_reason: null, delta: { reasoning: msg.reasoning } }]);
+    const reasoning = forwardedReasoning(msg, process.env);
+    if (reasoning) {
+      sse += sseChunk(meta, [{ index: idx, finish_reason: null, delta: { reasoning } }]);
     }
     // Some OpenAI-compatible backends return assistant text alongside tool
     // calls. Suppress that mixed text so OpenClaw does not end the turn
