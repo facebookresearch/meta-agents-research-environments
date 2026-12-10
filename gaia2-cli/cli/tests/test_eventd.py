@@ -709,7 +709,6 @@ class TestLogDir:
     @pytest.mark.parametrize("use_log_dir", [False, True])
     def test_cli_puts_eventd_log_in_log_dir(self, tmp_path, use_log_dir):
         from click.testing import CliRunner
-
         from gaia2_cli.daemon import eventd
 
         state_dir = tmp_path / "state"

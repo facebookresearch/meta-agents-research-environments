@@ -47,9 +47,10 @@ from urllib.parse import parse_qs, urlparse
 # ── Configuration ───────────────────────────────────────────────────────
 STATUS_FILE = "daemon_status.json"
 STATE_DIR = os.environ.get("GAIA2_STATE_DIR", "/var/gaia2/state")
-# daemon_status.json carries the judgment (the grade). Under the FEH apptainer
-# wrapper the state dir is group-writable by the agent, so the verdict copy is
-# read from a gaia2-only dir; defaults to STATE_DIR for every other caller.
+# daemon_status.json carries the judgment (the grade). Under launchers that
+# cannot honour setuid (e.g. apptainer) the state dir is group-writable by the
+# agent, so the verdict copy is read from a gaia2-only dir; defaults to STATE_DIR
+# for every other caller.
 STATUS_DIR = os.environ.get("GAIA2_STATUS_DIR", STATE_DIR)
 EVENTS_JSONL = os.environ.get(
     "GAIA2_EVENTS_JSONL",

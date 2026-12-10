@@ -43,8 +43,8 @@ DEFAULT_HEALTH_TIMEOUT = 120
 # Container path where the LLM trace is written (read back by _extract_trace_file)
 _CONTAINER_TRACE_PATH = "/tmp/trace.jsonl"
 # The verdict copy of daemon_status.json lives in the gaia2-only log dir (out of
-# the agent's reach under the FEH apptainer wrapper); older images wrote it to
-# the group-writable state dir.
+# the agent's reach, even under launchers that cannot honour setuid, e.g.
+# apptainer); older images wrote it to the state dir.
 _CONTAINER_DAEMON_STATUS_PATH = "/var/gaia2/logs/daemon_status.json"
 _LEGACY_CONTAINER_DAEMON_STATUS_PATH = "/var/gaia2/state/daemon_status.json"
 # The gaia2-only log dir itself. A new image always has it, so a merely-missing
@@ -847,8 +847,8 @@ class ContainerRunner:
     ) -> dict[str, Any] | None:
         """Copy daemon_status.json out of the container and parse it.
 
-        Reads the gaia2-only log-dir copy (the verdict the agent cannot forge
-        under the FEH apptainer wrapper). Only genuinely old images without a
+        Reads the gaia2-only log-dir copy (the verdict the agent cannot forge,
+        even under launchers that cannot honour setuid). Only genuinely old images without a
         log dir fall back to the agent-writable state copy; a merely-missing
         log-dir copy on a new image must not let the state copy decide the grade.
         """
@@ -876,9 +876,7 @@ class ContainerRunner:
                 data = self._read_daemon_status_file(tmp_path)
                 if data is not None:
                     return data
-            logger.debug(
-                "Could not copy daemon status from %s", container_id[:12]
-            )
+            logger.debug("Could not copy daemon status from %s", container_id[:12])
             return None
         finally:
             try:

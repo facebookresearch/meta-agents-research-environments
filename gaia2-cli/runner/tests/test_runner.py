@@ -720,9 +720,7 @@ class TestExtractDaemonLogs:
             "/var/gaia2/state/judgments.jsonl"
         )
 
-    def test_daemon_status_read_prefers_logs_then_state(
-        self, tmp_path: Path
-    ) -> None:
+    def test_daemon_status_read_prefers_logs_then_state(self, tmp_path: Path) -> None:
         launcher = _mock_launcher()
         seen: list[str] = []
 

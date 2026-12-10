@@ -708,9 +708,10 @@ class Gaia2EventDaemon:
         The adapter serves this via GET /status so the runner can poll
         scenario progress without independently counting turns.  It carries
         the final judgment (the grade), so it is written to log_dir -- the
-        gaia2-only dir the agent cannot write under the FEH apptainer
-        wrapper -- not the group-writable state dir.  log_dir defaults to
-        state_dir, so non-FEH callers are unchanged.
+        gaia2-only dir the agent cannot write, even under launchers that
+        cannot honour setuid (e.g. apptainer) -- not the state dir, which
+        such launchers make group-writable.  log_dir defaults to state_dir,
+        so other callers are unchanged.
         """
         nb_turns = self._processor.nb_turns if self._processor else 1
         data = {
