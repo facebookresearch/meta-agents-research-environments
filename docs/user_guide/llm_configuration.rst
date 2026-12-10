@@ -73,7 +73,7 @@ CLI Usage Examples
 .. code-block:: bash
 
    # Run with local model
-   are-run -s scenario_find_image_file -a default --provider local -m llama3.1-8b-instruct --endpoint http://localhost:8000
+   are-run -s scenario_find_image_file -a default --provider local -m llama3.1-8b-instruct --endpoint http://localhost:8000/v1
 
    # Run with Hugging Face local deployment
    are-run -s scenario_find_image_file -a default --provider huggingface -m meta-llama/Llama-3.1-8B-Instruct
