@@ -2,85 +2,85 @@
 
 # CLI framework
 # Used in: simulation/benchmark/cli.py, simulation/main.py, simulation/gui/cli.py, simulation/cli/*.py
-click==8.1.8
+click>=8.1.8,<9
 
 # HuggingFace dataset loading and handling
 # Used in: simulation/benchmark/huggingface_loader.py, simulation/benchmark/hf_upload_utils.py, simulation/data_handler/importer.py
-datasets==5.0.1
+datasets>=5.0.1,<6
 
 # Tool schema generation from docstrings
 # Used in: simulation/tool_utils.py
-docstring-parser==0.16
+docstring-parser>=0.16,<1
 
 # Filesystem abstraction for sandbox and scenario loading
 # Used in: simulation/apps/sandbox_file_system.py, simulation/benchmark/scenario_loader.py, simulation/scenarios/utils/load_utils.py
-fsspec==2026.6.0
+fsspec>=2026.6.0
 
 # HuggingFace Hub API for LLM models
 # Used in: simulation/agents/llm/hf/hf_engine.py, simulation/benchmark/hf_upload_utils.py
-huggingface-hub==1.13.0
+huggingface-hub>=1.13.0,<2
 
 # CLI interactive input mode
 # Used in: simulation/apps/agent_user_interface.py
-inputimeout==1.0.4
+inputimeout>=1.0.4,<2
 
 # Template rendering for prompts and personalization
 # Used in: simulation/tool_box.py, simulation/scenarios/utils/personalization/utils.py
-Jinja2==3.1.6
+Jinja2>=3.1.6,<4
 
 # LLM abstraction layer for multiple providers
 # Used in: simulation/agents/llm/litellm/litellm_engine.py
-litellm==1.113.1
+litellm>=1.113.1,<2
 
 # Model Context Protocol for tool integration
 # Used in: simulation/apps/mcp/mcp_app.py, simulation/apps/mcp/server/are_simulation_mcp_server.py
-mcp[cli]==1.30.0
+mcp[cli]>=1.30.0,<2
 
 # Numerical operations for benchmark stats and scenario expansion
 # Used in: simulation/benchmark/report_stats.py, simulation/scenarios/utils/scenario_expander.py
-numpy==2.2.6
+numpy>=2.2.6,<3
 
 # Image processing for multimodal agents
 # Used in: simulation/agents/multimodal.py
-pillow==13.0.0
+pillow>=13.0.0,<14
 
 # Data processing for benchmark statistics and reporting
 # Used in: simulation/benchmark/report_stats.py, simulation/scenarios/validation_result.py
-polars-lts-cpu==1.33.1
+polars-lts-cpu>=1.33.1,<2
 
 # Data validation and type checking throughout codebase
 # Used in: simulation/agents/*.py, simulation/apps/mcp/*.py, simulation/data_handler/models.py
-pydantic==2.14.4
+pydantic>=2.14.4,<3
 
 # Environment variable loading
 # Used in: simulation/config.py, simulation/scenarios/scenario_hf_demo_mcp/scenario.py, simulation/scenarios/utils/caching.py
-python-dotenv==1.2.4
+python-dotenv>=1.2.4,<2
 
 # Fuzzy search in messaging app
 # Used in: simulation/apps/messaging_v2.py
-rapidfuzz==3.12.1
+rapidfuzz>=3.12.1,<4
 
 # Terminal colors for logging and debugging
 # Used in: simulation/environment.py, simulation/apps/agent_user_interface.py, simulation/tool_utils.py
-termcolor==2.5.0
+termcolor>=2.5.0,<3
 
 # Document conversion dependencies
 # All used in: simulation/core/mdconvert.py
 
 # Document conversion - DOCX to HTML/Markdown
-mammoth==1.13.1
+mammoth>=1.13.1,<2
 
 # HTML to Markdown conversion
-markdownify==0.14.1
+markdownify>=0.14.1,<1
 
 # Excel/spreadsheet processing in document conversion
-pandas==2.2.3
+pandas>=2.2.3,<3
 
 # PDF text extraction for document conversion
-pdfminer.six==20260107
+pdfminer.six>=20260107
 
 # File type detection for document conversion
-puremagic==1.27
+puremagic>=1.27,<2
 
 # PowerPoint processing for document conversion
-python-pptx==1.0.2
+python-pptx>=1.0.2,<2

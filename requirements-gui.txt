@@ -3,23 +3,23 @@
 
 # FastAPI web framework
 # Used in: simulation/gui/server/server.py
-fastapi==0.166.0
+fastapi>=0.166.0,<1
 
 # ASGI routing and utilities
 # Used in: simulation/gui/server/server.py, simulation/gui/server/graphql/common.py
-starlette==1.10.0
+starlette>=1.10.0,<2
 
 # GraphQL implementation (imported as 'strawberry', not 'strawberry_graphql')
 # Used in: simulation/gui/server/graphql/*.py files
-strawberry-graphql==0.345.3
+strawberry-graphql>=0.345.3,<1
 
 # ASGI server
 # Used in: simulation/gui/server/server.py
-uvicorn==0.35.0
+uvicorn>=0.35.0,<1
 
 # WebSocket protocol support (dependency of uvicorn)
-wsproto==1.2.0
+wsproto>=1.2.0,<2
 
 # PDF preview functionality in GUI
 # Used in: simulation/gui/server/utils.py
-pypdf==6.21.4
+pypdf>=6.21.4,<7
