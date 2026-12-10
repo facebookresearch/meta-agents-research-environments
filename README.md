@@ -1,7 +1,7 @@
 # Meta Agents Research Environments (ARE)
 
 [![PyPI version](https://badge.fury.io/py/meta-agents-research-environments.svg)](https://badge.fury.io/py/meta-agents-research-environments)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > A research environment for simulating complex, real-life tasks that require multi-step reasoning and dynamic adaptation.
