@@ -2,6 +2,8 @@ name: Check Documentation
 run-name: On Push DOC checks - ${{ github.ref_name }} by ${{ github.actor }}
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_call:
     inputs:
       working-directory:

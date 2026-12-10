@@ -187,7 +187,7 @@ Provider Examples
 
    uvx --from meta-agents-research-environments are-benchmark run --hf-dataset meta-agents-research-environments/gaia2 --hf-split validation \
      --model your-local-model --provider local \
-     --endpoint "http://0.0.0.0:4000" --agent default
+     --endpoint "http://0.0.0.0:4000/v1" --agent default
 
 **Hugging Face Models**
 
