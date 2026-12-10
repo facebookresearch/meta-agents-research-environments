@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 
 import {
   classifyLlmRequest,
+  forwardedReasoning,
   isGoogleGenerativeAiCall,
+  reasoningForwardingEnabled,
 } from "./launch_request_utils.mjs";
 
 assert.equal(
@@ -44,9 +46,9 @@ const googleRequest = classifyLlmRequest(
 assert.equal(googleRequest.isGoogleGenerativeAi, true);
 assert.equal(googleRequest.isLLMCall, true);
 
-// GAIA2_OPENCLAW_FORWARD_REASONING (own import: keeps this hunk clear of the
-// import block, which downstream branches rewrite).
-import { forwardedReasoning } from "./launch_request_utils.mjs";
+// GAIA2_OPENCLAW_FORWARD_REASONING
+assert.equal(reasoningForwardingEnabled({}), true);
+assert.equal(reasoningForwardingEnabled({ GAIA2_OPENCLAW_FORWARD_REASONING: "off" }), false);
 
 const thinkingMsg = { role: "assistant", reasoning: "step 1", content: "" };
 assert.equal(forwardedReasoning(thinkingMsg, {}), "step 1");

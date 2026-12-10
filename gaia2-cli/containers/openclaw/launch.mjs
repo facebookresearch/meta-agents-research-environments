@@ -5,7 +5,11 @@ import { appendFileSync } from "node:fs";
 import { setDefaultResultOrder } from "node:dns";
 import { EnvHttpProxyAgent, setGlobalDispatcher } from "/opt/chatbot/node_modules/undici/index.js";
 
-import { classifyLlmRequest } from "./launch_request_utils.mjs";
+import {
+  classifyLlmRequest,
+  forwardedReasoning,
+  reasoningForwardingEnabled,
+} from "./launch_request_utils.mjs";
 
 // Force IPv4-first DNS resolution. Some hosts advertise unusable IPv6 routes
 // ahead of IPv4, which can turn outbound API calls into avoidable timeouts.
@@ -65,9 +69,7 @@ function sseChunk(meta, choices) {
 // After we strip stream from the request for OpenAI-compatible backends, we
 // wrap the non-streaming JSON response as SSE ChatCompletionChunk events.
 
-// Own import, kept here so it does not touch the import block above.
-import { forwardedReasoning } from "./launch_request_utils.mjs";
-if (!forwardedReasoning({ reasoning: "x" }, process.env)) {
+if (!reasoningForwardingEnabled(process.env)) {
   console.error("[launch.mjs] reasoning not forwarded to OpenClaw (GAIA2_OPENCLAW_FORWARD_REASONING=0)");
 }
 

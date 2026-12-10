@@ -14,9 +14,13 @@ export function isGoogleGenerativeAiCall(method, urlStr) {
 // its tool-result context guard, even when the served chat template never
 // renders past reasoning. GAIA2_OPENCLAW_FORWARD_REASONING=0 (or false/off/no)
 // keeps it away from OpenClaw; the raw response and trace still carry it.
-export function forwardedReasoning(msg, env) {
+export function reasoningForwardingEnabled(env) {
   const flag = String(env?.GAIA2_OPENCLAW_FORWARD_REASONING ?? "").trim().toLowerCase();
-  if (["0", "false", "off", "no"].includes(flag)) return "";
+  return !["0", "false", "off", "no"].includes(flag);
+}
+
+export function forwardedReasoning(msg, env) {
+  if (!reasoningForwardingEnabled(env)) return "";
   return typeof msg?.reasoning === "string" ? msg.reasoning : "";
 }
 
