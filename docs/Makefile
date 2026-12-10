@@ -21,7 +21,9 @@ install:
 		rm -rf $(VENVDIR); \
 	fi
 	UV_VENV_CLEAR=1 uv venv $(VENVDIR)
-	cd .. && uv pip install -e '.[dev,gui]' --python docs/$(VENVDIR)/bin/python
+	# Install the tested versions from uv.lock, not the newest versions the ranges allow
+	cd .. && uv export --locked --extra dev --extra gui --no-hashes --no-emit-project --quiet -o docs/$(VENVDIR)/constraints.txt
+	cd .. && uv pip install -e '.[dev,gui]' --constraint docs/$(VENVDIR)/constraints.txt --python docs/$(VENVDIR)/bin/python
 	uv pip install -r requirements.txt --python $(VENVDIR)/bin/python
 
 # Build HTML documentation using UV virtual environment

@@ -31,5 +31,6 @@ Thanks @callanwu, @rudycelekli, @vishalhabib99 and @xiao98.
 - `uv.lock` refreshed for the root project and the four gaia2-cli packages.
 
 ### Changed
+- Runtime dependencies are declared as version ranges, from the tested version up to the next major one, so ARE installs alongside other packages. `uv.lock` keeps the tested versions (#33).
 - Requires Python 3.11 or later: 3.10 reached end of life in October 2026, and pillow 13 needs 3.11.
 - CI runs the Python, TypeScript and docs checks on pull requests, forks included.
