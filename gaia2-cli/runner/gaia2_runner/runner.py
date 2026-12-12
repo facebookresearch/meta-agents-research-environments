@@ -278,7 +278,26 @@ class ContainerRunner:
 
             daemon_status = daemon_status_data or {}
             daemon_judgment = daemon_status.get("judgment")
-            if daemon_judgment is not None and daemon_judgment.get("inconclusive"):
+            agent_error = daemon_status.get("agent_error")
+            if agent_error:
+                # The agent's LLM provider failed (billing, auth, rate limit,
+                # 5xx, ...) and the turn ended without an answer. Report an
+                # error (success=None) so the scenario stays out of the pass
+                # rate and --retry re-runs it.
+                detail = ", ".join(f"{k}={v}" for k, v in agent_error.items())
+                error_msg = f"Agent provider error ({detail}): {agent_response}"
+                logger.warning(
+                    "Agent provider error for %s: %s", scenario_id, error_msg
+                )
+                result = {
+                    "scenario_id": scenario_id,
+                    "success": None,
+                    "error": error_msg,
+                    "num_agent_events": len(convert_events_jsonl(events_raw)),
+                    "agent_response": agent_response,
+                    "judged_in_container": True,
+                }
+            elif daemon_judgment is not None and daemon_judgment.get("inconclusive"):
                 # The judge LLM returned no answer, so the agent was neither
                 # shown right nor wrong. Report an error (success=None) so the
                 # scenario stays out of the pass rate and --retry re-runs it.

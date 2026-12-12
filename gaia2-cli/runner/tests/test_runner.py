@@ -298,6 +298,7 @@ class TestScenarioTimeout:
         duration: float | None = None,
         simulate_timeout: bool = False,
         daemon_judgment: dict | None = None,
+        agent_error: dict | None = None,
         response_timeout: int = 1200,
     ) -> dict:
         """Helper: run a scenario with mocked internals, return result."""
@@ -310,7 +311,14 @@ class TestScenarioTimeout:
         runner = _make_runner(launcher)
 
         # Build daemon status based on test params
-        if daemon_judgment is not None:
+        if agent_error is not None:
+            daemon_data = {
+                "status": "error",
+                "turn": 1,
+                "nb_turns": 1,
+                "agent_error": agent_error,
+            }
+        elif daemon_judgment is not None:
             daemon_data = {
                 "status": "complete",
                 "turn": 1,
@@ -427,6 +435,18 @@ class TestScenarioTimeout:
         )
         assert result["success"] is None
         assert "Judge inconclusive" in result["error"]
+        assert "failure_reasons" not in result
+        assert "reward" not in result
+
+    def test_agent_provider_error_is_error(self, tmp_path: Path) -> None:
+        """An agent LLM provider error is an error (success=None), not a FAIL."""
+        result = self._run_with_timeout(
+            tmp_path,
+            agent_error={"providerErrorType": "billing_error", "httpCode": "402"},
+        )
+        assert result["success"] is None
+        assert "Agent provider error" in result["error"]
+        assert "billing_error" in result["error"]
         assert "failure_reasons" not in result
         assert "reward" not in result
 

@@ -321,6 +321,43 @@ class TestRunFilePolling:
 
         assert added_batches == [[env_entry]]
 
+    def test_agent_error_turn_is_reported_not_judged(self, daemon, monkeypatch):
+        """A turn that ended on a provider error ends the scenario unjudged."""
+        agent_error = {"providerErrorType": "billing_error", "httpCode": "402"}
+        boundary = {
+            "t": 1775590291.0,
+            "app": "AgentUserInterface",
+            "fn": "send_message_to_user",
+            "args": {"content": "LLM error billing_error: no credits"},
+            "w": True,
+            "ret": "Message sent.",
+            "agent_error": agent_error,
+        }
+        judged = []
+
+        daemon._task = None
+        daemon._running = True
+        daemon._processor = SimpleNamespace(
+            stopped=False,
+            _queue=[],
+            nb_turns=1,
+            all_conditions_fired=False,
+        )
+        monkeypatch.setattr(daemon, "_advance_time", lambda: False)
+        monkeypatch.setattr(daemon, "_read_new_events", lambda: [boundary])
+        monkeypatch.setattr(daemon, "_add_events_to_processor", lambda entries: None)
+        monkeypatch.setattr(daemon, "_process_turn", lambda *a: judged.append(a))
+        monkeypatch.setattr("gaia2_cli.daemon.eventd.time.sleep", lambda *_args: None)
+
+        daemon._run_file()
+
+        assert judged == []
+        status = json.loads((daemon.log_dir / "daemon_status.json").read_text())
+        assert status["status"] == "error"
+        assert status["agent_error"] == agent_error
+        assert "judgment" not in status
+        assert status["last_response"] == "LLM error billing_error: no credits"
+
 
 class TestCreateJudge:
     def test_passes_judge_api_key_to_engine(self, daemon, monkeypatch):
