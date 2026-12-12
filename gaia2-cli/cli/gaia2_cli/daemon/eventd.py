@@ -175,6 +175,9 @@ class Gaia2EventDaemon:
         self._processor: Any = None  # EventProcessor
         self._task: str | None = None
         self._final_judgment: Any = None
+        # Set when a turn ended on an agent LLM provider error (see the
+        # adapter's agent_error marker): the scenario is errored, not judged.
+        self._agent_error: dict[str, Any] | None = None
         self._app_name_to_class: dict[str, str] = {}
         self._app_to_agent_cli: dict[str, str] = {}  # scenario app → agent CLI name
 
@@ -568,6 +571,19 @@ class Gaia2EventDaemon:
                 for e in agent_entries:
                     if _is_send_message_to_user(e):
                         self._last_agent_response = e.get("args", {}).get("content", "")
+                        if e.get("agent_error"):
+                            self._agent_error = e["agent_error"]
+
+                # The turn ended on an agent LLM provider error: the message
+                # is the provider's error text, not an answer. Do not judge it.
+                if self._agent_error is not None:
+                    logger.error(
+                        "Agent provider error ended the turn (%s): %s",
+                        self._agent_error,
+                        self._last_agent_response,
+                    )
+                    self.shutdown("error")
+                    return
 
                 self._turn_count += 1
                 logger.info(
@@ -728,6 +744,8 @@ class Gaia2EventDaemon:
                 "failure_reason": self._final_judgment.failure_reason,
                 "inconclusive": getattr(self._final_judgment, "inconclusive", False),
             }
+        if self._agent_error is not None:
+            data["agent_error"] = self._agent_error
         status_path = self.log_dir / "daemon_status.json"
         tmp_path = status_path.with_suffix(".json.tmp")
         try:

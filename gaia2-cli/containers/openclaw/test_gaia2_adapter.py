@@ -372,6 +372,161 @@ class TestNotifySent:
         )
 
 
+def _agent_end_record(run_id: str, **fields) -> str:
+    """One OpenClaw log line for a run that ended on a failed LLM call."""
+    import json
+
+    meta = {
+        "event": "embedded_run_agent_end",
+        "runId": run_id,
+        "isError": True,
+        "error": "LLM error",
+        "provider": "anthropic",
+        "model": "some-model",
+        **fields,
+    }
+    return json.dumps(
+        {
+            "0": '{"subsystem":"agent/embedded"}',
+            "1": meta,
+            "2": "embedded run agent end",
+        }
+    )
+
+
+class TestProviderError:
+    @pytest.fixture
+    def gateway_log(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Lines the gateway returns from logs.tail."""
+        lines: list[str] = []
+
+        async def fake_send_rpc(method: str, params: dict, timeout: float = 30.0):
+            assert method == "logs.tail"
+            return {"ok": True, "payload": {"lines": lines}}
+
+        monkeypatch.setattr(adapter, "_send_rpc", fake_send_rpc)
+        return lines
+
+    @staticmethod
+    def _deliver(response: dict) -> None:
+        """Deliver a terminal response from inside the event loop, as _listen does."""
+
+        async def run() -> None:
+            adapter.on_backend_response(response)
+            await asyncio.gather(*adapter._error_boundary_tasks)
+
+        asyncio.run(run())
+
+    def test_reads_openclaw_classification(self) -> None:
+        lines = [
+            "not json",
+            _agent_end_record("other-run", httpCode="500"),
+            _agent_end_record(
+                "run-1", providerErrorType="billing_error", httpCode="402"
+            ),
+        ]
+
+        assert adapter._agent_end_provider_error(lines, "run-1") == {
+            "providerErrorType": "billing_error",
+            "httpCode": "402",
+            "provider": "anthropic",
+            "model": "some-model",
+        }
+
+    def test_unclassified_error_is_left_alone(self) -> None:
+        """isError without a provider error type or HTTP status is not ours."""
+        lines = [_agent_end_record("run-1")]
+
+        assert adapter._agent_end_provider_error(lines, "run-1") is None
+
+    def test_no_record_for_run(self) -> None:
+        lines = [_agent_end_record("other-run", httpCode="500")]
+
+        assert adapter._agent_end_provider_error(lines, "run-1") is None
+
+    def test_provider_error_marks_the_turn_boundary(
+        self,
+        gateway_log: list[str],
+        reset_adapter_state: dict[str, mock.MagicMock],
+    ) -> None:
+        gateway_log.append(_agent_end_record("run-1", httpCode="402"))
+        adapter._own_run_ids.add("run-1")
+
+        self._deliver(
+            {
+                "state": "error",
+                "run_id": "run-1",
+                "message": "",
+                "errorMessage": "LLM error billing_error: no credits",
+            }
+        )
+
+        reset_adapter_state["aui"].assert_called_once_with(
+            "send_message_to_user",
+            "LLM error billing_error: no credits",
+            agent_error={
+                "httpCode": "402",
+                "provider": "anthropic",
+                "model": "some-model",
+            },
+        )
+
+    def test_error_without_classification_is_unchanged(
+        self,
+        gateway_log: list[str],
+        reset_adapter_state: dict[str, mock.MagicMock],
+    ) -> None:
+        gateway_log.append(_agent_end_record("run-1"))
+        adapter._own_run_ids.add("run-1")
+
+        self._deliver(
+            {
+                "state": "error",
+                "run_id": "run-1",
+                "message": "",
+                "errorMessage": "Something else went wrong",
+            }
+        )
+
+        reset_adapter_state["aui"].assert_called_once_with(
+            "send_message_to_user", "Something else went wrong"
+        )
+
+    def test_failed_log_lookup_is_unchanged(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        reset_adapter_state: dict[str, mock.MagicMock],
+    ) -> None:
+        async def failing_send_rpc(method: str, params: dict, timeout: float = 30.0):
+            raise TimeoutError("RPC timeout")
+
+        monkeypatch.setattr(adapter, "_send_rpc", failing_send_rpc)
+        adapter._own_run_ids.add("run-1")
+
+        self._deliver(
+            {"state": "error", "run_id": "run-1", "message": "Something failed."}
+        )
+
+        reset_adapter_state["aui"].assert_called_once_with(
+            "send_message_to_user", "Something failed."
+        )
+
+    def test_final_reply_is_never_marked(
+        self,
+        gateway_log: list[str],
+        reset_adapter_state: dict[str, mock.MagicMock],
+    ) -> None:
+        """A run that recovered (retry, fallback) and answered is a normal turn."""
+        gateway_log.append(_agent_end_record("run-1", httpCode="500"))
+        adapter._own_run_ids.add("run-1")
+
+        self._deliver({"state": "final", "run_id": "run-1", "message": "Done."})
+
+        reset_adapter_state["aui"].assert_called_once_with(
+            "send_message_to_user", "Done."
+        )
+
+
 class TestWriteAuiEventSimT:
     _real_write_aui = staticmethod(gaia2_adapter_base.write_aui_event)
 
@@ -413,3 +568,21 @@ class TestWriteAuiEventSimT:
         event = json.loads(events_path.read_text().strip())
         assert "sim_t" not in event
         assert event["fn"] == "send_message_to_agent"
+        assert "agent_error" not in event
+
+    def test_agent_error_marker_is_written(self, tmp_path) -> None:
+        import json
+
+        events_path = tmp_path / "events.jsonl"
+        events_path.touch()
+
+        with mock.patch.object(gaia2_adapter_base, "EVENTS_JSONL", str(events_path)):
+            self._real_write_aui(
+                "send_message_to_user",
+                "LLM error billing_error: no credits",
+                agent_error={"httpCode": "402"},
+            )
+
+        event = json.loads(events_path.read_text().strip())
+        assert event["agent_error"] == {"httpCode": "402"}
+        assert event["args"]["content"] == "LLM error billing_error: no credits"

@@ -510,6 +510,87 @@ def _terminal_response_text(response: dict) -> str:
     return error_text if isinstance(error_text, str) else ""
 
 
+def _agent_end_provider_error(lines: list, run_id: str) -> dict | None:
+    """Find OpenClaw's classification of the provider error that ended a run.
+
+    *lines* are OpenClaw log lines (JSON). When a run ends on a failed LLM
+    call, OpenClaw logs an ``embedded_run_agent_end`` record with ``isError``
+    and, when the provider answered with an API error, ``providerErrorType``
+    and/or ``httpCode``. Returns None when the run has no such record or the
+    record has neither field, so anything OpenClaw did not classify as a
+    provider error is left alone.
+    """
+    for line in reversed(lines):
+        if (
+            not isinstance(line, str)
+            or "embedded_run_agent_end" not in line
+            or run_id not in line
+        ):
+            continue
+        try:
+            record = json.loads(line)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        for fields in record.values():
+            if (
+                not isinstance(fields, dict)
+                or fields.get("event") != "embedded_run_agent_end"
+                or fields.get("runId") != run_id
+                or fields.get("isError") is not True
+            ):
+                continue
+            found = {
+                key: fields[key]
+                for key in ("providerErrorType", "httpCode", "provider", "model")
+                if fields.get(key)
+            }
+            if "providerErrorType" in found or "httpCode" in found:
+                return found
+            return None
+    return None
+
+
+async def _provider_error_for_run(run_id: str) -> dict | None:
+    """Ask the gateway whether a run ended on a provider error.
+
+    The chat event only carries the error text; the structured view is in
+    OpenClaw's log. The log directory is private to the agent user, so read
+    its tail through the gateway (``logs.tail``) instead of from disk.
+    """
+    try:
+        res = await _send_rpc("logs.tail", {"limit": 500}, timeout=10.0)
+    except Exception as e:
+        print(f"[gaia2-adapter] logs.tail failed: {e}")
+        return None
+    payload = res.get("payload")
+    lines = payload.get("lines") if isinstance(payload, dict) else None
+    if not isinstance(lines, list):
+        return None
+    return _agent_end_provider_error(lines, run_id)
+
+
+async def _write_error_boundary(run_id: str, text: str) -> None:
+    """Close a turn that ended in error, marking provider errors.
+
+    A turn that ended on a provider error (billing, auth, rate limit, 5xx,
+    ...) has no answer to judge: the text is the provider's error message.
+    The marker makes the scenario an error instead of a wrong answer.
+    """
+    provider_error = await _provider_error_for_run(run_id)
+    if provider_error:
+        print(
+            "[gaia2-adapter] Turn ended on an agent provider error "
+            f"(runId={run_id}): {json.dumps(provider_error)}"
+        )
+        write_aui_event("send_message_to_user", text, agent_error=provider_error)
+    elif text.strip():
+        write_aui_event("send_message_to_user", text)
+
+
+_error_boundary_tasks: set[asyncio.Task] = set()
+
 _on_response: Callable | None = None
 
 
@@ -548,7 +629,15 @@ def on_backend_response(response: dict) -> None:
         write_aui_event("send_message_to_user", _response_text(response))
     elif state in ("error", "aborted"):
         text = _terminal_response_text(response)
-        if text.strip():
+        if run_id in _own_run_ids:
+            # The lookup is an RPC whose reply arrives on the listener that
+            # called us, so finish the turn in a task.
+            task = asyncio.get_running_loop().create_task(
+                _write_error_boundary(run_id, text)
+            )
+            _error_boundary_tasks.add(task)
+            task.add_done_callback(_error_boundary_tasks.discard)
+        elif text.strip():
             write_aui_event("send_message_to_user", text)
 
 

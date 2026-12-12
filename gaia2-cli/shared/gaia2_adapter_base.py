@@ -63,12 +63,16 @@ EVENTS_JSONL = os.environ.get(
 # ═══════════════════════════════════════════════════════════════════════
 
 
-def write_aui_event(fn: str, content: str) -> None:
+def write_aui_event(fn: str, content: str, agent_error: dict | None = None) -> None:
     """Append an AgentUserInterface event to events.jsonl.
 
     These synthetic tool-call entries let the daemon detect turn boundaries
     (send_message_to_user) and track messages sent to the agent
     (send_message_to_agent).  Format matches ``gaia2_cli.shared.log_action()``.
+
+    *agent_error* marks a turn that ended because the agent's LLM provider
+    failed: *content* is then the provider's error text, not an answer, and
+    the daemon reports the scenario as errored instead of judging it.
     """
     # send_message_to_user is an agent write action (turn boundary).
     # send_message_to_agent is a user/system message TO the agent — not
@@ -82,6 +86,8 @@ def write_aui_event(fn: str, content: str) -> None:
         "w": fn != "send_message_to_agent",
         "ret": "Message sent.",
     }
+    if agent_error:
+        entry["agent_error"] = agent_error
     # Include simulated time from faketime.rc if available
     try:
         with open("/tmp/faketime.rc") as f:
