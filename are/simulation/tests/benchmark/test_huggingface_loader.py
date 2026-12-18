@@ -7,8 +7,11 @@
 
 from unittest.mock import Mock, patch
 
+import pytest
+
 from are.simulation.benchmark.huggingface_loader import (
     _create_huggingface_scenario_iterator,
+    load_oracle_data_mapping,
 )
 from are.simulation.data_handler.models import (
     TRACE_V1_VERSION,
@@ -59,6 +62,60 @@ def create_mock_hf_row(scenario_id: str, run_number: int, phase_name: str = "sta
         "phase_name": phase_name,
         "data": mock_trace.model_dump_json(),
     }
+
+
+@pytest.mark.parametrize("revision", [None, "main", "a" * 40])
+def test_scenario_dataset_revision(revision):
+    """Forward dataset revisions using HuggingFace's public keyword."""
+    from datasets import IterableDataset, IterableDatasetDict
+
+    row = create_mock_hf_row("revision_scenario", 1)
+    dataset = IterableDatasetDict(
+        {"test": IterableDataset.from_generator(lambda: iter([row]))}
+    )
+    scenario = BenchmarkScenarioImportedFromJson()
+
+    with (
+        patch("datasets.load_dataset", return_value=dataset) as load_dataset,
+        patch(
+            "are.simulation.benchmark.scenario_loader.load_scenario",
+            return_value=(scenario, []),
+        ) as load_scenario,
+    ):
+        iterator, _ = _create_huggingface_scenario_iterator(
+            dataset_name="test_dataset",
+            dataset_config="execution",
+            dataset_split="test",
+            dataset_revision=revision,
+        )
+        assert list(iterator) == [(scenario, [])]
+        load_dataset.assert_called_once_with(
+            "test_dataset", name="execution", revision=revision, streaming=True
+        )
+        assert load_scenario.call_args.kwargs["hf_metadata"].revision == revision
+
+
+@pytest.mark.parametrize("revision", [None, "main", "a" * 40])
+def test_oracle_dataset_revision(revision):
+    """Oracle loading uses the same revision keyword as scenario loading."""
+    from datasets import IterableDataset, IterableDatasetDict
+
+    row = create_mock_hf_row("revision_scenario", 1)
+    dataset = IterableDatasetDict(
+        {"test": IterableDataset.from_generator(lambda: iter([row]))}
+    )
+
+    with patch("datasets.load_dataset", return_value=dataset) as load_dataset:
+        mapping = load_oracle_data_mapping(
+            dataset_name="test_dataset",
+            dataset_config="execution",
+            dataset_split="test",
+            dataset_revision=revision,
+        )
+        assert "revision_scenario" in mapping
+        load_dataset.assert_called_once_with(
+            "test_dataset", name="execution", revision=revision, streaming=True
+        )
 
 
 def test_run_number_preservation():

@@ -54,7 +54,7 @@ def load_oracle_data_mapping(
     ds = load_dataset(
         dataset_name,
         name=dataset_config,
-        dataset_revision=dataset_revision,
+        revision=dataset_revision,
         streaming=True,
     )
 
@@ -163,7 +163,7 @@ def _create_huggingface_scenario_iterator(
         ds = load_dataset(
             dataset_name,
             name=dataset_config,
-            dataset_revision=dataset_revision,
+            revision=dataset_revision,
             streaming=True,
         )
         assert isinstance(ds, IterableDatasetDict), (
