@@ -166,11 +166,14 @@ class HardToolJudge(ToolJudge):
     def phone_number_checker(
         self, x_agent: str | None, x_oracle: str | None, **kwargs
     ) -> bool:
-        if x_agent is None or x_oracle is None:
-            return x_agent is None and x_oracle is None
+        # None and "" both mean "no phone number" (same as gaia2-cli's checker)
         # Remove any non-digit characters from the input strings
-        _x_agent = "".join(char for char in x_agent if char.isdigit())
-        _x_oracle = "".join(char for char in x_oracle if char.isdigit())
+        _x_agent = (
+            "".join(char for char in x_agent if char.isdigit()) if x_agent else ""
+        )
+        _x_oracle = (
+            "".join(char for char in x_oracle if char.isdigit()) if x_oracle else ""
+        )
         # Compare the cleaned phone numbers
         return _x_agent == _x_oracle
 

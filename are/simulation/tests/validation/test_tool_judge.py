@@ -148,6 +148,13 @@ class TestHardToolJudge(unittest.TestCase):
         self.assertFalse(self.judge.phone_number_checker("123-456-7890", "1234567891"))
         self.assertTrue(self.judge.phone_number_checker(None, None))
         self.assertFalse(self.judge.phone_number_checker("123-456-7890", None))
+        # None and "" are both "no phone number"
+        self.assertTrue(self.judge.phone_number_checker(None, ""))
+        self.assertTrue(self.judge.phone_number_checker("", None))
+        self.assertTrue(self.judge.phone_number_checker("", ""))
+        self.assertFalse(self.judge.phone_number_checker("", "123-456-7890"))
+        # a value without digits reduces to "" as well
+        self.assertTrue(self.judge.phone_number_checker("n/a", None))
 
     def test_contain_any_checker(self):
         # Test contain_any_checker
