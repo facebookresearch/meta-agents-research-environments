@@ -457,6 +457,35 @@ class TestCalculatePassAtKStats:
         assert abs(stats["pass_at_k_percent"] - 66.66666666666667) < 0.001
         assert abs(stats["pass_k_percent"] - 33.33333333333333) < 0.001
 
+    def test_crashed_runs_do_not_count_toward_pass_hat_k(self):
+        """A scenario with 1 success and 2 crashed runs is not Pass^3.
+
+        Crashed runs are excluded from the success rate (they have no verdict),
+        but Pass^k means every run succeeded, so a crash disqualifies the
+        scenario rather than being dropped from its runs.
+        """
+        df = pl.DataFrame(
+            [
+                {"base_scenario_id": "a", "phase_name": "p", "success_numeric": 1.0},
+                {"base_scenario_id": "a", "phase_name": "p", "success_numeric": None},
+                {"base_scenario_id": "a", "phase_name": "p", "success_numeric": None},
+                {"base_scenario_id": "b", "phase_name": "p", "success_numeric": 1.0},
+                {"base_scenario_id": "b", "phase_name": "p", "success_numeric": 1.0},
+                {"base_scenario_id": "b", "phase_name": "p", "success_numeric": 1.0},
+            ],
+            schema={
+                "base_scenario_id": pl.Utf8,
+                "phase_name": pl.Utf8,
+                "success_numeric": pl.Float64,
+            },
+        )
+        stats = _calculate_pass_at_k_stats(df)
+
+        assert stats["total_scenarios"] == 2
+        assert stats["pass_at_k"] == 2  # both have at least one success
+        assert stats["pass_k"] == 1  # only "b" succeeded on every run
+        assert stats["pass_k_percent"] == 50.0
+
 
 class TestCalculateCrossRunStats:
     """Test the _calculate_cross_run_stats function."""

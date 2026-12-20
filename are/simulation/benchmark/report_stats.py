@@ -215,7 +215,9 @@ def _calculate_pass_at_k_stats(df: pl.DataFrame) -> dict[str, Any]:
     """Calculate Pass@k and Pass^k statistics.
 
     Pass@k: scenarios with at least 1 success
-    Pass^k: scenarios with all successes
+    Pass^k: scenarios where every run succeeded. A run without a verdict
+    (exception or no validation) is not a success, so it disqualifies the
+    scenario instead of being dropped from its runs.
 
     :param df: DataFrame with scenario results
     :type df: pl.DataFrame
@@ -248,8 +250,17 @@ def _calculate_pass_at_k_stats(df: pl.DataFrame) -> dict[str, Any]:
     # Pass@k: scenarios with at least one success (success_rate > 0)
     pass_at_k = len(scenario_stats.filter(pl.col("scenario_success_rate") > 0.0))
 
-    # Pass^k: scenarios with all successes (success_rate = 1.0)
-    pass_k = len(scenario_stats.filter(pl.col("scenario_success_rate") == 1.0))
+    # Pass^k: scenarios whose runs all succeeded. Computed on all runs, not
+    # only validated ones: otherwise 1 success + 2 crashed runs counts as
+    # Pass^3 even though only one of the three runs produced a success.
+    all_runs_stats = df.group_by(["base_scenario_id", "phase_name"]).agg(
+        [
+            (pl.col("success_numeric").fill_null(0.0) == 1.0)
+            .all()
+            .alias("all_runs_succeeded"),
+        ]
+    )
+    pass_k = len(all_runs_stats.filter(pl.col("all_runs_succeeded")))
 
     return {
         "pass_at_k": pass_at_k,
@@ -608,7 +619,7 @@ def generate_validation_report_content(
             if cap_stats["no_validation_runs"] > 0:
                 content += f"    • No validation runs (not counted): {cap_stats['no_validation_runs']}\n"
             if cap_stats["exception_runs"] > 0:
-                content += f"    • Exception runs (counted as failures): {cap_stats['exception_runs']}\n"
+                content += f"    • Exception runs (excluded from success rate): {cap_stats['exception_runs']}\n"
 
         content += f"  - Success rate: {cap_stats['success_rate']:.1f}% ± {cap_stats['success_rate_sem']:.1f}% (STD: {cap_stats['success_rate_std']:.1f}%)\n"
         content += f"  - Pass@{num_runs}: {cap_stats['pass_at_k']} scenarios ({cap_stats['pass_at_k_percent']:.1f}%)\n"
@@ -636,7 +647,7 @@ def generate_validation_report_content(
         if global_stats["no_validation_runs"] > 0:
             content += f"    • No validation runs (not counted): {global_stats['no_validation_runs']}\n"
         if global_stats["exception_runs"] > 0:
-            content += f"    • Exception runs (counted as failures): {global_stats['exception_runs']}\n"
+            content += f"    • Exception runs (excluded from success rate): {global_stats['exception_runs']}\n"
 
     content += f"  - Macro success rate: {global_stats['macro_success_rate']:.1f}% ± {global_stats['macro_success_rate_sem']:.1f}% (STD: {global_stats['macro_success_rate_std']:.1f}%)\n"
     content += f"  - Micro success rate: {global_stats['micro_success_rate']:.1f}% ± {global_stats['micro_success_rate_sem']:.1f}% (STD: {global_stats['micro_success_rate_std']:.1f}%)\n"
