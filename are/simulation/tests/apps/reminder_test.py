@@ -112,3 +112,23 @@ def test_get_all_reminders():
     total_days = (max_future_datetime - due_date).days
 
     assert len(all_reminders) == total_days, f"{len(all_reminders)} != {total_days}"
+
+
+def test_delete_reminder_with_repetition():
+    reminder_app = ReminderApp(reminders={})
+    reminder_app.time_manager.reset(
+        datetime.datetime(
+            2024, 3, 1, 10, 0, 0, tzinfo=datetime.timezone.utc
+        ).timestamp()
+    )
+    reminder_id = reminder_app.add_reminder(
+        title="Test Reminder",
+        due_datetime="2024-03-01 10:00:00",
+        description="This is a test reminder.",
+        repetition_unit="day",
+    )
+    assert len(reminder_app.reminders) > 2
+
+    reminder_app.delete_reminder(reminder_id)
+
+    assert reminder_app.get_all_reminders() == []

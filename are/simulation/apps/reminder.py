@@ -145,11 +145,8 @@ class ReminderApp(App):
             raise ValueError("Invalid repetition interval")
 
         # increase the repetition count by 1 in the reminder_id if found
-        if reminder_id.endswith("_rep_"):
-            rep_count = int(reminder_id.split("_rep_")[-1])
-            new_reminder_id = f"{reminder_id}_rep_{rep_count + 1}"
-        else:
-            new_reminder_id = f"{reminder_id}_rep_1"
+        base_id, _, rep_count = reminder_id.partition("_rep_")
+        new_reminder_id = f"{base_id}_rep_{int(rep_count or 0) + 1}"
 
         if self.max_future_datetime and new_datetime < self.max_future_datetime:
             # add the new reminder if new_datetime is within the max future datetime
