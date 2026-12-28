@@ -5,6 +5,7 @@
 # the root directory of this source tree.
 
 
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -140,7 +141,12 @@ class ReminderApp(App):
             while month > 12:
                 year += 1
                 month -= 12
-            new_datetime = reminder.due_datetime.replace(year=year, month=month)
+            # Keep the day of the first reminder, or use the last day of a shorter month
+            first_reminder = self.reminders.get(reminder_id.split("_rep_")[0], reminder)
+            day = min(first_reminder.due_datetime.day, monthrange(year, month)[1])
+            new_datetime = reminder.due_datetime.replace(
+                year=year, month=month, day=day
+            )
         else:
             raise ValueError("Invalid repetition interval")
 
