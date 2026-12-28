@@ -52,6 +52,31 @@ def test_add_reminder_with_repetition():
         )
 
 
+def test_add_reminder_with_monthly_repetition_at_month_end():
+    reminder_app = ReminderApp(
+        reminders={},
+        max_future_datetime=datetime.datetime(2024, 6, 1, tzinfo=datetime.timezone.utc),
+    )
+    reminder_app.add_reminder(
+        title="Test Reminder",
+        due_datetime="2024-01-31 10:00:00",
+        description="This is a test reminder.",
+        repetition_unit="month",
+    )
+
+    due_dates = [
+        reminder.due_datetime.strftime("%Y-%m-%d")
+        for reminder in reminder_app.get_all_reminders()
+    ]
+    assert due_dates == [
+        "2024-01-31",
+        "2024-02-29",
+        "2024-03-31",
+        "2024-04-30",
+        "2024-05-31",
+    ]
+
+
 def test_get_due_reminders():
     reminder_app = ReminderApp(reminders={})
     time_manager = reminder_app.time_manager
