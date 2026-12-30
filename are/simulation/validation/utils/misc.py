@@ -28,19 +28,54 @@ def extract_text_between_tags(html_content: str, tag_name: str) -> list[str]:
     return [tag.get_text() for tag in tags]
 
 
+def _is_numeric_punctuation(s: str, i: int) -> bool:
+    """Whether the punctuation at index i is part of a number or a time."""
+    c = s[i]
+    prev = s[i - 1] if i > 0 else ""
+    nxt = s[i + 1] if i + 1 < len(s) else ""
+    if c == ".":
+        # Decimal point, including a leading one as in .5.
+        return nxt.isdecimal()
+    if c == ":":
+        # Time or ratio, such as 12:30.
+        return prev.isdecimal() and nxt.isdecimal()
+    if c == "-":
+        # Negative sign. Hyphens inside dates and words are still removed.
+        following = s[i + 2] if i + 2 < len(s) else ""
+        starts_number = nxt.isdecimal() or (nxt == "." and following.isdecimal())
+        return starts_number and not prev.isalnum()
+    return False
+
+
 def normalize_str(s: str) -> str:
     """
-    Normalizes a string by converting it to lowercase, removing accents, and removing punctuation.
+    Normalizes a string by converting it to lowercase, removing Latin accents, and removing punctuation.
+    Punctuation that is part of a number or time is preserved.
     """
     # Convert to lowercase
     s = s.lower()
-    # Remove accents
-    s = "".join(
-        c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn"
-    )
-    # Remove punctuation
-    s = s.translate(str.maketrans("", "", string.punctuation))
-    return s.strip()
+    # Remove Latin accents only. In other scripts, such as Japanese and
+    # Devanagari, combining marks distinguish different letters and words.
+    chars = []
+    latin = False
+    for c in unicodedata.normalize("NFD", s):
+        if unicodedata.category(c) == "Mn":
+            if latin:
+                continue
+        else:
+            latin = c.isascii() and "a" <= c <= "z"
+            if not latin and not c.isascii():
+                latin = unicodedata.name(c, "").startswith("LATIN ")
+        chars.append(c)
+
+    # Remove punctuation, keeping signs and separators that change numeric values.
+    s = "".join(chars)
+    result = []
+    for i, c in enumerate(s):
+        if c in string.punctuation and not _is_numeric_punctuation(s, i):
+            continue
+        result.append(c)
+    return "".join(result).strip()
 
 
 def normalize_arg(arg: str | None) -> str:
