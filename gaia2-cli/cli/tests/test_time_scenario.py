@@ -262,6 +262,34 @@ class TestScenarioFlow:
         # Queue empty
         assert proc.next_event_time is None
 
+    def test_chained_env_events_fire_relative_to_parent(self):
+        """An ENV event waits for its ENV parent, then for its own delay."""
+        user_event = _make_event(
+            "user1",
+            event_type="USER",
+            app_name="AgentUserInterface",
+            function_name="send_message_to_agent",
+        )
+        product = _make_event(
+            "product", event_relative_time=30.0, dependency_ids=["user1"]
+        )
+        item = _make_event("item", event_relative_time=40.0, dependency_ids=["product"])
+        last = _make_event("last", event_relative_time=20.0, dependency_ids=["item"])
+        user_event.successor_ids = ["product"]
+        product.successor_ids = ["item"]
+        item.successor_ids = ["last"]
+
+        proc = _make_processor([last, item, product, user_event], start_time=1000.0)
+        proc.schedule_initial_events()
+
+        fired = {}
+        for t in range(1000, 1200):
+            for *_, event_id in proc.tick_to(float(t)):
+                fired[event_id] = t - 1000
+
+        assert fired == {"product": 30, "item": 70, "last": 90}
+        assert proc.next_event_time is None
+
     def test_all_env_events_fire_when_ticking_past_all(self):
         """tick_to past all event times drains them all at once."""
         user_event = _make_event(
