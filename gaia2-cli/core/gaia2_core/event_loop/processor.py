@@ -307,18 +307,23 @@ class EventProcessor:
         """Put USER/ENV events and turn-1 conditions into the queue.
 
         All USER and ENV events are scheduled at ``start_time + delay``
-        unless they are condition successors (those fire via
-        ``_schedule_successors`` when the condition passes). AGENT/ORACLE
-        events are oracle data — never scheduled.
+        unless they are condition successors or depend on an ENV event:
+        ``_schedule_successors`` schedules those when the condition passes
+        or the parent fires, because their delay counts from that moment.
+        AGENT/ORACLE events are oracle data — never scheduled.
         """
         condition_successors: set[str] = set()
         for cond in self._condition_checks.values():
             condition_successors.update(cond.successor_ids)
 
+        env_event_ids = {e.event_id for e in self._events if e.event_type == "ENV"}
+
         for event in self._events:
             if event.event_type == "AGENT":
                 continue
             if event.event_id in condition_successors:
+                continue
+            if env_event_ids.intersection(event.dependency_ids):
                 continue
             delay = event.event_relative_time or 0.0
             t = self.start_time + delay
