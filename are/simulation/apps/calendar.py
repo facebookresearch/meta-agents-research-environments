@@ -9,6 +9,7 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, TypedDict
@@ -16,7 +17,7 @@ from typing import Any, TypedDict
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import OperationType, app_tool, data_tool, env_tool
 from are.simulation.types import EventType, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,9 @@ class CalendarApp(App):
     def __post_init__(self):
         super().__init__(self.name)
 
+    def _item_ids(self) -> Iterator[str]:
+        yield from self.events
+
     def get_state(self) -> dict[str, Any]:
         return get_state_dict(self, ["events"])
 
@@ -179,7 +183,7 @@ class CalendarApp(App):
             ).strftime(DATETIME_FORMAT)
 
         event = CalendarEvent(
-            event_id=uuid_hex(self.rng),
+            event_id=self.new_id(),
             title=title,
             start_datetime=_parse_datetime(start_datetime),
             end_datetime=_parse_datetime(end_datetime),
@@ -242,7 +246,7 @@ class CalendarApp(App):
             else f"Event created by {who_add}"
         )
         event = CalendarEvent(
-            event_id=uuid_hex(self.rng),
+            event_id=self.new_id(),
             title=title,
             start_datetime=_parse_datetime(start_datetime),
             end_datetime=_parse_datetime(end_datetime),

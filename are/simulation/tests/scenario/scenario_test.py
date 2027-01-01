@@ -5,14 +5,30 @@
 # the root directory of this source tree.
 
 
+import json
+import os
+import subprocess
+import sys
+from dataclasses import field
+
 import pytest
 
+from are.simulation.apps.apartment_listing import ApartmentListingApp
+from are.simulation.apps.cab import CabApp
+from are.simulation.apps.calendar import CalendarApp
+from are.simulation.apps.contacts import Contact, ContactsApp
+from are.simulation.apps.email_client import EmailClientApp
+from are.simulation.apps.messaging import MessagingApp
+from are.simulation.apps.messaging_v2 import MessagingAppV2
+from are.simulation.apps.reminder import ReminderApp
+from are.simulation.scenarios.scenario import Scenario
 from are.simulation.types import (
     EventType,
     HintType,
     OracleEvent,
     ToolAugmentationConfig,
 )
+from are.simulation.utils import EnumEncoder
 
 
 def test_initialize_scenario():
@@ -504,3 +520,147 @@ def test_modify_event_times_no_errors():
         ["event2"],
         event_relative_time=20.0,
     )
+
+
+def add_conversation_v2(app: MessagingAppV2) -> str:
+    app.add_users(["Ann", "Bob"])
+    return app.create_group_conversation(
+        [app.name_to_id["Ann"], app.name_to_id["Bob"]], title="Group"
+    )
+
+
+# For each app: how to add one item
+ADD_ITEM = {
+    ApartmentListingApp: lambda app, n: app.add_new_apartment(
+        f"Flat {n}", "Paris", "75001", 1000.0, 1, 1, 30
+    ),
+    CabApp: lambda app, n: app.add_new_ride("Default", "Home", "Airport", 10.0),
+    CalendarApp: lambda app, n: app.add_calendar_event(f"Event {n}"),
+    ContactsApp: lambda app, n: app.add_new_contact(f"First {n}", "Last"),
+    EmailClientApp: lambda app, n: app.send_email(["someone@example.com"], f"Mail {n}"),
+    MessagingApp: lambda app, n: app.create_conversation(["Ann"], f"Chat {n}"),
+    MessagingAppV2: lambda app, n: add_conversation_v2(app),
+    ReminderApp: lambda app, n: app.add_reminder(
+        f"Title {n}", "2024-10-15 10:00:00", ""
+    ),
+}
+
+
+class PopulatedScenario(Scenario):
+    """Every app starts with two items, added with its own tools or loaded from a saved state"""
+
+    scenario_id: str = "populated_scenario"
+    saved_states: dict | None = None
+    populated_ids: dict[str, list[str]] = field(default_factory=dict)
+
+    def init_and_populate_apps(self, *args, **kwargs) -> None:
+        self.apps = []
+        self.populated_ids = {}
+        for app_class, add_item in ADD_ITEM.items():
+            app = app_class()
+            if app_class is MessagingAppV2:
+                app.current_user_id, app.current_user_name = "me", "Me"
+                app.id_to_name["me"], app.name_to_id["Me"] = "Me", "me"
+            if self.saved_states is None:
+                self.populated_ids[app.name] = [add_item(app, 1), add_item(app, 2)]
+                if app_class is ContactsApp:
+                    # This contact gets its id from uuid4
+                    app.add_contact(Contact("Random", "Id"))
+            elif self.saved_states[app.name] is not None:
+                app.load_state(self.saved_states[app.name])
+            self.apps.append(app)
+
+    def build_events_flow(self) -> None:
+        self.events = []
+
+
+def add_item_to_each_app(scenario: Scenario, n: int = 3) -> dict[str, str]:
+    return {app.name: ADD_ITEM[type(app)](app, n) for app in scenario.apps or []}
+
+
+def save_states(scenario: Scenario) -> dict:
+    return json.loads(
+        json.dumps(
+            {app.name: app.get_state() for app in scenario.apps or []}, cls=EnumEncoder
+        )
+    )
+
+
+def test_new_items_do_not_replace_populated_items():
+    s = PopulatedScenario()
+    s.initialize()
+    new_ids = add_item_to_each_app(s)
+    replaced = [name for name in new_ids if new_ids[name] in s.populated_ids[name]]
+    assert replaced == []
+
+
+def test_new_items_do_not_replace_items_from_saved_state():
+    s = PopulatedScenario()
+    s.initialize()
+    first_ids = add_item_to_each_app(s)
+
+    reloaded = PopulatedScenario()
+    reloaded.saved_states = save_states(s)
+    reloaded.initialize()
+    new_ids = add_item_to_each_app(reloaded, 4)
+    # ReminderApp has no get_state, so its items are not in a saved state
+    replaced = [
+        name
+        for name in new_ids
+        if name != "ReminderApp"
+        and new_ids[name] in [*s.populated_ids[name], first_ids[name]]
+    ]
+    assert replaced == []
+
+
+def test_new_items_do_not_replace_items_without_a_scenario():
+    calendar = CalendarApp()
+    first_id = calendar.add_calendar_event("First")
+    reloaded = CalendarApp()
+    reloaded.load_state(json.loads(json.dumps(calendar.get_state())))
+    assert reloaded.add_calendar_event("Second") != first_id
+
+
+def test_soft_reset_gives_the_same_ids_again():
+    s = PopulatedScenario()
+    s.initialize()
+    new_ids = add_item_to_each_app(s)
+    s.soft_reset()
+    new_ids_after_reset = add_item_to_each_app(s)
+    assert new_ids_after_reset == new_ids
+
+
+def test_new_id_does_not_depend_on_deleted_items():
+    s = PopulatedScenario()
+    s.initialize()
+    calendar = s.get_typed_app(CalendarApp)
+    new_id = calendar.add_calendar_event("New")
+    s.soft_reset()
+    for event_id in list(calendar.events):
+        calendar.delete_calendar_event(event_id)
+    assert calendar.add_calendar_event("New") == new_id
+
+
+def print_random_values():
+    """Run by test_same_seed_gives_same_values_in_every_process in new processes"""
+    s = PopulatedScenario()
+    s.seed = 42
+    s.initialize()
+    new_ids = add_item_to_each_app(s)
+    price = s.get_typed_app(CabApp).get_quotation("A", "B", "Default").price
+    rng = [app.rng.random() for app in s.apps or []]
+    print(json.dumps([new_ids, price, rng]))
+
+
+def test_same_seed_gives_same_values_in_every_process():
+    outputs = [
+        subprocess.run(
+            [sys.executable, "-c", f"import {__name__} as m; m.print_random_values()"],
+            env={**os.environ, "PYTHONHASHSEED": hash_seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()[-1]
+        for hash_seed in ("1", "2")
+    ]
+    assert outputs[0] == outputs[1]

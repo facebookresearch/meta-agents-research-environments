@@ -7,6 +7,7 @@
 
 import random
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -14,7 +15,7 @@ from typing import Any
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import OperationType, app_tool, data_tool, env_tool
 from are.simulation.types import EventType, disable_events, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 DEFAULT_RIDE_CANCELLED_MESSAGE = (
     "The ride has been cancelled. Sorry for the inconvenience."
@@ -136,6 +137,10 @@ class CabApp(App):
     def __post_init__(self):
         super().__init__(self.name)
 
+    def _item_ids(self) -> Iterator[str]:
+        for ride in self.ride_history + self.quotation_history:
+            yield ride.ride_id
+
     def get_state(self) -> dict[str, Any]:
         return get_state_dict(
             self,
@@ -249,7 +254,7 @@ class CabApp(App):
         """
         status = "BOOKED"
         ride = Ride(
-            ride_id=uuid_hex(self.rng),
+            ride_id=self.new_id(),
             status=status,
             service_type=service_type,
             start_location=start_location,
@@ -301,7 +306,7 @@ class CabApp(App):
         )  # Assuming average speed of 50 km/h
 
         ride = Ride(
-            ride_id=uuid_hex(self.rng),
+            ride_id=self.new_id(),
             service_type=service_type,
             start_location=start_location,
             end_location=end_location,

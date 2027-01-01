@@ -8,13 +8,14 @@
 import json
 import logging
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import app_tool, data_tool, env_tool
 from are.simulation.types import EventType, OperationType, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,9 @@ class ApartmentListingApp(App):
             self.saved_apartments = [
                 key for key in self.apartments if self.apartments[key].saved
             ]
+
+    def _item_ids(self) -> Iterator[str]:
+        yield from self.apartments
 
     def get_state(self) -> dict[str, Any] | None:
         return get_state_dict(self, ["apartments", "saved_apartments"])
@@ -157,7 +161,7 @@ class ApartmentListingApp(App):
         """
         if amenities is None:
             amenities = []
-        apartment_id = uuid_hex(self.rng)
+        apartment_id = self.new_id()
         self.apartments[apartment_id] = Apartment(
             name=name,
             location=location,
