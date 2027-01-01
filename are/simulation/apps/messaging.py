@@ -11,6 +11,7 @@ import re
 import textwrap
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import partial
@@ -19,7 +20,7 @@ from typing import Any, Callable
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import OperationType, app_tool, data_tool, env_tool
 from are.simulation.types import EventType, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 
 @dataclass
@@ -182,6 +183,12 @@ class MessagingApp(App):
     def __post_init__(self):
         super().__init__(self.name)
 
+    def _item_ids(self) -> Iterator[str]:
+        for conversation_id, conversation in self.conversations.items():
+            yield conversation_id
+            for message in conversation.messages:
+                yield message.message_id
+
     def get_state(self) -> dict[str, Any]:
         return get_state_dict(
             self, ["conversations", "messages_view_limit", "conversation_view_limit"]
@@ -251,7 +258,7 @@ class MessagingApp(App):
         participants_set = set(participants)
         participants_set.add("Me")
         conversation = Conversation(
-            conversation_id=uuid_hex(self.rng),
+            conversation_id=self.new_id(),
             participants=list(participants_set),
             title=title,
         )
@@ -410,7 +417,7 @@ class MessagingApp(App):
         """
         if conversation_id not in self.conversations:
             raise Exception(f"Conversation with id {conversation_id} not found")
-        msg_id = uuid_hex(self.rng)
+        msg_id = self.new_id()
         timestamp = self.time_manager.time()
         self.conversations[conversation_id].messages.append(  # type: ignore
             Message(
@@ -442,7 +449,7 @@ class MessagingApp(App):
             with open(filepath, "rb") as f:
                 file_content = base64.b64encode(f.read())
                 file_name = os.path.basename(filepath)
-                msg_id = uuid_hex(self.rng)
+                msg_id = self.new_id()
                 timestamp = self.time_manager.time()
                 self.conversations[conversation_id].messages.append(  # type: ignore
                     FileMessage(
@@ -517,7 +524,7 @@ class MessagingApp(App):
         timestamp = timestamp if timestamp else self.time_manager.time()
         self.conversations[conversation_id].messages.append(  # type: ignore
             Message(
-                message_id=uuid_hex(self.rng),
+                message_id=self.new_id(),
                 sender=sender,
                 timestamp=timestamp,
                 content=content,

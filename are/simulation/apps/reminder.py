@@ -5,13 +5,13 @@
 # the root directory of this source tree.
 
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import OperationType, app_tool
 from are.simulation.types import event_registered
-from are.simulation.utils import uuid_hex
 
 
 @dataclass
@@ -47,6 +47,9 @@ class ReminderApp(App):
                 self.time_manager.time(), tz=timezone.utc
             ) + timedelta(weeks=12)
 
+    def _item_ids(self) -> Iterator[str]:
+        yield from self.reminders
+
     @app_tool()
     @event_registered(operation_type=OperationType.WRITE)
     def add_reminder(
@@ -80,7 +83,7 @@ class ReminderApp(App):
                 "week",
                 "month",
             ], "Invalid repetition interval"
-        reminder_id = uuid_hex(self.rng)
+        reminder_id = self.new_id()
         self.reminders[reminder_id] = Reminder(
             reminder_id=reminder_id,
             title=title,

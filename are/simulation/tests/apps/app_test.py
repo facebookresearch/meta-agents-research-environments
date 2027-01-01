@@ -5,6 +5,8 @@
 # the root directory of this source tree.
 
 
+import random
+from dataclasses import dataclass, field
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -88,3 +90,33 @@ def test_env_control_methods():
     app = App()
     app.pause_env()
     app.resume_env()
+
+
+class OwnSeedApp(App):
+    """An app that replaces set_seed without calling the base method"""
+
+    def set_seed(self, seed: int) -> None:
+        self.seed = seed
+        self.rng = random.Random(seed)
+
+
+def test_new_id_works_when_set_seed_is_overridden():
+    app = OwnSeedApp()
+    assert app.new_id() != app.new_id()
+
+
+@dataclass
+class OwnItemIdsApp(App):
+    """An app with its own field called item_ids"""
+
+    name: str | None = None
+    item_ids: list[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        super().__init__(self.name)
+
+
+def test_app_can_have_its_own_item_ids():
+    app = OwnItemIdsApp(item_ids=["a"])
+    assert app.item_ids == ["a"]
+    assert app.new_id() != app.new_id()

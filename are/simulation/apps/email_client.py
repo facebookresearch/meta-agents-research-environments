@@ -11,6 +11,7 @@ import os
 import re
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -21,7 +22,7 @@ from are.simulation.apps.sandbox_file_system import SandboxLocalFileSystem
 from are.simulation.apps.virtual_file_system import VirtualFileSystem
 from are.simulation.tool_utils import OperationType, app_tool, data_tool, env_tool
 from are.simulation.types import EventType, disable_events, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +187,11 @@ class EmailClientApp(App):
         if not email_regex.match(self.user_email):
             raise ValueError(f"Invalid email address: {self.user_email}")
 
+    def _item_ids(self) -> Iterator[str]:
+        for folder in self.folders.values():
+            for email in folder.emails:
+                yield email.email_id
+
     def get_state(self) -> dict[str, Any] | None:
         result = {
             "user_email": self.user_email,
@@ -245,7 +251,7 @@ class EmailClientApp(App):
         :returns: The id of the email just created.
         """
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=sender,
             recipients=[self.user_email],
             subject=subject,
@@ -286,7 +292,7 @@ class EmailClientApp(App):
                 f"Sender {sender} is not a recipient of the email, the recipients are {replying_to_email.recipients}"
             )
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=sender,
             recipients=[self.user_email],
             subject="Re: " + replying_to_email.subject,
@@ -324,7 +330,7 @@ class EmailClientApp(App):
         if recipients is None:
             recipients = []
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=sender,
             recipients=recipients,
             subject=subject,
@@ -372,7 +378,7 @@ class EmailClientApp(App):
             )
 
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=sender,
             recipients=recipients,
             subject=subject,
@@ -499,7 +505,7 @@ class EmailClientApp(App):
         if attachment_paths is None:
             attachment_paths = []
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=self.user_email,
             recipients=recipients,
             subject=subject,
@@ -539,7 +545,7 @@ class EmailClientApp(App):
         email = self.get_email_by_id(email_id, folder_name=folder_name)
 
         new_email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=self.user_email,
             recipients=recipients,
             subject="FWD: " + email.subject,
@@ -633,7 +639,7 @@ class EmailClientApp(App):
         replying_to_email = self.folders[folder].get_email_by_id(email_id)
         recipient = get_recipient(replying_to_email)
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=self.user_email,
             recipients=[recipient],
             subject="Re: " + replying_to_email.subject,
@@ -823,7 +829,7 @@ class EmailClientV2(EmailClientApp):
         if attachment_paths is None:
             attachment_paths = []
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=self.user_email,
             recipients=recipients,
             subject=subject,
@@ -926,7 +932,7 @@ class EmailClientV2(EmailClientApp):
         replying_to_email = self.folders[folder].get_email_by_id(email_id)
         recipient = get_recipient(replying_to_email)
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=self.user_email,
             recipients=[recipient],
             subject="Re: " + replying_to_email.subject,
@@ -975,7 +981,7 @@ class EmailClientV2(EmailClientApp):
                 f"Sender {sender} is not a recipient of the email, the recipients are {replying_to_email.recipients}"
             )
         email = Email(
-            email_id=uuid_hex(self.rng),
+            email_id=self.new_id(),
             sender=sender,
             recipients=[self.user_email],
             subject="Re: " + replying_to_email.subject,

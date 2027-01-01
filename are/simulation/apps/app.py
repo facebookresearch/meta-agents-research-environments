@@ -5,16 +5,18 @@
 # the root directory of this source tree.
 
 
+import hashlib
 import inspect
 import logging
 import random
 from abc import ABC
+from collections.abc import Iterator
 from enum import Enum, auto
 from typing import Any, Callable
 
 from are.simulation.time_manager import TimeManager
 from are.simulation.tool_utils import AppTool, ToolAttributeName, build_tool
-from are.simulation.utils import SkippableDeepCopy, add_reset
+from are.simulation.utils import SkippableDeepCopy, add_reset, uuid_hex
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,7 @@ class App(ABC, SkippableDeepCopy):
     # add_event seems to be legacy, but leaving it here to not break existing apps.
     _skip_deepcopy_fields = ["add_event", "add_event_callbacks"]
     _skip_pickle_fields = _skip_deepcopy_fields
+    _reserved_ids: frozenset[str] = frozenset()
 
     def __init__(self, name: str | None = None, *args, **kwargs):
         super().__init__()
@@ -57,7 +60,8 @@ class App(ABC, SkippableDeepCopy):
         # We can augment App behavior by adding a failure_probability, so that each tool call can fail randomly
         self.failure_probability: float | None = None
         self.time_manager = TimeManager()
-        self.set_seed(0)
+        # Not a scenario seed: ids made while the app is populated do not come up again during the run
+        self.set_seed(-1)
 
     def register_time_manager(self, time_manager: TimeManager):
         self.time_manager = time_manager
@@ -66,8 +70,28 @@ class App(ABC, SkippableDeepCopy):
         # Derive a new seed from the combination of the input seed and app name
         # This ensures each app instance gets a unique but deterministic seed
         combined_seed = f"{seed}_{self.name}"
-        self.seed = hash(combined_seed) % (2**32)
+        # hash() is not used here: Python salts it per process, so the seed would change on every run
+        digest = hashlib.sha256(combined_seed.encode()).digest()
+        self.seed = int.from_bytes(digest[:4], "big")
         self.rng = random.Random(self.seed)
+        # The random values start again from here, so the ids that are already in the app would come up again
+        self._reserved_ids = frozenset(self._item_ids())
+
+    def _item_ids(self) -> Iterator[str]:
+        """
+        Ids of all the items in the app. Apps that create ids with new_id must override this.
+        """
+        return iter(())
+
+    def new_id(self) -> str:
+        """
+        Generate an id from the app's seed. Ids of existing items are skipped, otherwise the new item would replace
+        one of them.
+        """
+        while True:
+            new_id = uuid_hex(self.rng)
+            if new_id not in self._reserved_ids and new_id not in self._item_ids():
+                return new_id
 
     def register_to_env(
         self,

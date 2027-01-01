@@ -8,6 +8,7 @@
 import copy
 import textwrap
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -15,7 +16,7 @@ from typing import Any
 from are.simulation.apps.app import App
 from are.simulation.tool_utils import OperationType, app_tool, data_tool
 from are.simulation.types import event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 
 class Gender(Enum):
@@ -150,6 +151,9 @@ class ContactsApp(App):
 
     def __post_init__(self):
         super().__init__(self.name)
+
+    def _item_ids(self) -> Iterator[str]:
+        yield from self.contacts
 
     def get_state(self) -> dict[str, Any]:
         return get_state_dict(self, ["contacts", "view_limit"])
@@ -301,7 +305,7 @@ class ContactsApp(App):
             new_status = Status.UNKNOWN
 
         contact = Contact(
-            contact_id=uuid_hex(self.rng),
+            contact_id=self.new_id(),
             first_name=first_name,
             last_name=last_name,
             gender=new_gender,

@@ -11,6 +11,7 @@ import re
 import textwrap
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -30,7 +31,7 @@ from are.simulation.tool_utils import (
     env_tool,
 )
 from are.simulation.types import EventType, disable_events, event_registered
-from are.simulation.utils import get_state_dict, type_check, uuid_hex
+from are.simulation.utils import get_state_dict, type_check
 
 
 @dataclass
@@ -224,6 +225,13 @@ class MessagingAppV2(App):
         if isinstance(file_system, (SandboxLocalFileSystem, VirtualFileSystem)):
             self.internal_fs = file_system
 
+    def _item_ids(self) -> Iterator[str]:
+        yield from self.id_to_name
+        for conversation_id, conversation in self.conversations.items():
+            yield conversation_id
+            for message in conversation.messages:
+                yield message.message_id
+
     def get_state(self) -> dict[str, Any]:
         return get_state_dict(
             self,
@@ -266,7 +274,7 @@ class MessagingAppV2(App):
     def add_users(self, user_names: list[str]):
         for user_name in user_names:
             if user_name not in self.name_to_id:
-                user_id = uuid_hex(self.rng)
+                user_id = self.new_id()
                 self.name_to_id[user_name] = user_id
                 self.id_to_name[user_id] = user_name
 
@@ -433,7 +441,7 @@ class MessagingAppV2(App):
         timestamp = self.time_manager.time()
         if attachment_path is None:
             message = MessageV2(
-                message_id=uuid_hex(self.rng),
+                message_id=self.new_id(),
                 sender_id=self.current_user_id,
                 content=content,
                 timestamp=timestamp,
@@ -537,7 +545,7 @@ class MessagingAppV2(App):
         user_ids_set.add(self.current_user_id)  # type: ignore
 
         conversation = ConversationV2(
-            conversation_id=uuid_hex(self.rng),
+            conversation_id=self.new_id(),
             participant_ids=list(user_ids_set),
             title=title,
         )
@@ -762,7 +770,7 @@ class MessagingAppV2(App):
         timestamp = timestamp if timestamp else self.time_manager.time()
         self.conversations[conversation_id].messages.append(  # type: ignore
             MessageV2(
-                message_id=uuid_hex(self.rng),
+                message_id=self.new_id(),
                 sender_id=sender_id,
                 content=content,
                 timestamp=timestamp,
@@ -800,7 +808,7 @@ class MessagingAppV2(App):
             raise Exception(f"Sender {sender_id} not in conversation")
         self.conversations[conversation_id].messages.append(  # type: ignore
             MessageV2(
-                message_id=uuid_hex(self.rng),
+                message_id=self.new_id(),
                 sender_id=sender_id,
                 content=content,
                 timestamp=timestamp,
