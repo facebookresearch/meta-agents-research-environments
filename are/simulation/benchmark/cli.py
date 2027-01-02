@@ -26,6 +26,7 @@ from are.simulation.benchmark.scenario_executor import (
     DEFAULT_SCENARIO_TIMEOUT,
     run_dataset,
 )
+from are.simulation.benchmark.scenario_loader import has_config_subdirectory
 from are.simulation.cli.shared_params import (
     common_options,
     output_config_options,
@@ -54,6 +55,8 @@ def internal_options():
 # Special config names
 DEMO_CONFIG = "demo"
 MINI_CONFIG = "mini"
+# Name in the reports for a local dataset that has no configs
+LOCAL_CONFIG = "local"
 
 
 def generate_and_save_reports(
@@ -555,7 +558,16 @@ def main(
                     "Using all GAIA2 configs."
                 )
 
-        if not offline_validation or not final_hf:
+        if final_dataset_path and not has_config_subdirectory(
+            final_dataset_path, configs
+        ):
+            # The dataset is a single set of scenarios: a directory of JSON files
+            # without capability subdirectories, or a JSONL file
+            configs = [None]
+            logger.info(
+                f"No config specified. Using the scenarios in {final_dataset_path}"
+            )
+        elif not offline_validation or not final_hf:
             logger.info(
                 "No config specified. Using the following configs: "
                 + ", ".join(configs)
@@ -566,6 +578,7 @@ def main(
     results = {}
     failed_configs = []
     for config in configs:
+        config_name = config or LOCAL_CONFIG
         try:
             run_dataset_kwargs = {}
 
@@ -603,11 +616,11 @@ def main(
                 log_level=log_level,  # Pass log level to run_dataset
                 **run_dataset_kwargs,
             )
-            results[config] = result
-            logger.info(f"Successfully completed config '{config}'")
+            results[config_name] = result
+            logger.info(f"Successfully completed config '{config_name}'")
         except Exception as e:
-            logger.error(f"Config '{config}' failed with error: {e}", exc_info=e)
-            failed_configs.append(config)
+            logger.error(f"Config '{config_name}' failed with error: {e}", exc_info=e)
+            failed_configs.append(config_name)
             # Continue with next config
 
     # Generate summary using polars-based reporting

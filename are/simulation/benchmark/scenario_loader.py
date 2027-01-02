@@ -62,6 +62,18 @@ def load_scenario(
         return None, None
 
 
+def has_config_subdirectory(dataset_path: str, dataset_configs: list[str]) -> bool:
+    """Check if a local dataset has a subdirectory for at least one of the configs.
+
+    :param dataset_path: Path to the dataset directory or JSONL file
+    :param dataset_configs: Config names to look for
+    :return: True if one of the configs is a subdirectory of the dataset
+    :rtype: bool
+    """
+    fs, path = fsspec.core.url_to_fs(dataset_path)
+    return any(fs.isdir(fs.sep.join([path, config])) for config in dataset_configs)
+
+
 def _extract_directory_scenario_paths(
     fs,
     dataset_path: str,

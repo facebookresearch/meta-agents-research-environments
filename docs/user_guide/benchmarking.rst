@@ -58,7 +58,7 @@ Key Parameters Overview
 
 **Local Dataset Configuration**
     * ``--dataset``: Local directory containing JSON scenario files or JSONL file listing scenarios
-    * ``--config``: Dataset config name (e.g., ``execution``)
+    * ``--config``: Dataset config name (e.g., ``execution``). Without it, every Gaia2 capability subdirectory of the dataset is run, or the scenarios of the dataset itself if it has no such subdirectory
     * ``--split``: Dataset split name (e.g., ``validation``)
 
 **Hugging Face Dataset Configuration**
