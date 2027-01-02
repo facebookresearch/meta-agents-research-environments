@@ -254,6 +254,7 @@ class MessagingApp(App):
             conversation_id=uuid_hex(self.rng),
             participants=list(participants_set),
             title=title,
+            last_updated=self.time_manager.time(),
         )
         self.conversations[conversation.conversation_id] = conversation
         return conversation.conversation_id
