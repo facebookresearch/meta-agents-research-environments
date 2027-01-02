@@ -14,7 +14,7 @@ import pytest
 
 from are.simulation.apps.messaging import FileMessage, Message, MessagingApp
 from are.simulation.apps.sandbox_file_system import SandboxLocalFileSystem
-from are.simulation.environment import Environment
+from are.simulation.environment import Environment, EnvironmentConfig
 
 from .utils import get_timestamp
 
@@ -1240,3 +1240,29 @@ def test_regex_search_sender_names():
     result = app.regex_search(r"(Dr|Prof)\.")
     assert len(result) == 1
     assert result[0] == conv_key
+
+
+def test_last_updated_follows_simulated_time():
+    """A conversation created during a run is dated with the time of the simulation."""
+    start_time = get_timestamp("2024-10-15 07:00:00")
+    environment = Environment(EnvironmentConfig(start_time=start_time))
+    app = MessagingApp()
+    environment.register_apps([app])
+    environment.time_manager.reset(start_time)
+
+    conv_a = app.create_conversation(participants=["Ann"])
+    conv_b = app.create_conversation(participants=["Bob"])
+    for conv_id in (conv_a, conv_b):
+        last_updated = app.conversations[conv_id].last_updated
+        assert last_updated == pytest.approx(start_time, abs=60)
+
+    # The conversation with the latest message comes first
+    environment.time_manager.add_offset(3600)
+    app.send_message(conv_b, "Hi Bob")
+    environment.time_manager.add_offset(3600)
+    app.send_message(conv_a, "Hi Ann")
+    recent = app.list_recent_conversations()
+    assert [conv.conversation_id for conv in recent] == [conv_a, conv_b]
+    assert [conv.last_updated for conv in recent] == pytest.approx(
+        [start_time + 7200, start_time + 3600], abs=60
+    )
