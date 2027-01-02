@@ -171,6 +171,7 @@ Each ``ToolCheckerParam`` defines validation rules for specific tool arguments:
 * ``CheckerType.contain_all_checker``: Checks if argument contains all target strings
 * ``CheckerType.unordered_list_checker``: Set-based list comparison ignoring order
 * ``CheckerType.path_checker``: Normalized file path comparison
+* ``CheckerType.folder_name_checker``: Case-insensitive email folder name comparison
 * ``CheckerType.phone_number_checker``: Phone number format validation
 * ``CheckerType.datetime_checker``: Date/time format validation
 
@@ -234,6 +235,7 @@ Performs scripted, deterministic checks on tool arguments using predefined check
 * ``datetime_checker``: Date/time format validation
 * ``phone_number_checker``: Phone number format validation
 * ``path_checker``: File path normalization and comparison
+* ``folder_name_checker``: Case-insensitive email folder name comparison
 * ``contain_any_checker``: Substring containment validation
 * ``contain_all_checker``: Multiple substring validation
 

@@ -106,6 +106,7 @@ class CheckerType(str, Enum):
     llm_checker = "llm_checker"
     path_checker = "path_checker"
     unordered_path_list_checker = "unordered_path_list_checker"
+    folder_name_checker = "folder_name_checker"
     hard_checkers = [
         eq_checker,
         unordered_list_checker,
@@ -115,6 +116,7 @@ class CheckerType(str, Enum):
         eq_str_strip_checker,
         path_checker,
         unordered_path_list_checker,
+        folder_name_checker,
     ]
     contain_any_checker = "contain_any_checker"
     contain_all_checker = "contain_all_checker"
@@ -196,17 +198,17 @@ PER_TOOL_ARG_TO_CHERCKER_TYPE = {
     },
     "EmailClientApp__move_email": {
         "email_id": CheckerType.eq_checker,
-        "source_folder_name": CheckerType.path_checker,
-        "dest_folder_name": CheckerType.path_checker,
+        "source_folder_name": CheckerType.folder_name_checker,
+        "dest_folder_name": CheckerType.folder_name_checker,
     },
     "EmailClientApp__forward_email": {
         "email_id": CheckerType.eq_checker,
         "recipients": CheckerType.unordered_list_checker,
-        "folder_name": CheckerType.eq_checker,
+        "folder_name": CheckerType.folder_name_checker,
     },
     "EmailClientApp__download_attachments": {
         "email_id": CheckerType.eq_checker,
-        "folder_name": CheckerType.eq_checker,
+        "folder_name": CheckerType.folder_name_checker,
         "path_to_save": CheckerType.path_checker,
     },
     "CabApp__order_ride": {
