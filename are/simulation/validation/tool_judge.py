@@ -55,6 +55,7 @@ class HardToolJudge(ToolJudge):
             CheckerType.contain_all_checker.value: self.contain_all_checker,
             CheckerType.path_checker.value: self.path_checker,
             CheckerType.unordered_path_list_checker.value: self.unordered_path_list_checker,
+            CheckerType.folder_name_checker.value: self.folder_name_checker,
         }
         # Collect checker args names
         self.checker_to_args_names = {
@@ -99,6 +100,15 @@ class HardToolJudge(ToolJudge):
             os.path.normpath(path).lstrip("/") for path in x_oracle
         }
         return normalized_agent_paths == normalized_oracle_paths
+
+    @injected_traceable(trace_type="folder_name_checker", tags=["judge"])
+    def folder_name_checker(
+        self, x_agent: str | None, x_oracle: str | None, **kwargs
+    ) -> bool:
+        if x_agent is None or x_oracle is None:
+            return x_agent == x_oracle
+        # The email apps accept folder names in any case
+        return x_agent.upper() == x_oracle.upper()
 
     def list_attendees_checker(
         self,

@@ -14,7 +14,11 @@ from are.simulation.validation.configs import (
     MildToolJudgeConfig,
     SoftToolJudgeConfig,
 )
-from are.simulation.validation.constants import CheckerType, SoftCheckerType
+from are.simulation.validation.constants import (
+    TOOL_ARG_CHECKER_TYPE_REGISTRY,
+    CheckerType,
+    SoftCheckerType,
+)
 from are.simulation.validation.tool_judge import (
     HardToolJudge,
     MildToolJudge,
@@ -48,7 +52,7 @@ class TestHardToolJudge(unittest.TestCase):
     def test_init(self):
         # Test initialization
         self.assertEqual(self.judge.config, self.config)
-        self.assertEqual(len(self.judge.checkers), 10)  # 10 checker types
+        self.assertEqual(len(self.judge.checkers), 11)  # 11 checker types
         self.assertIn(CheckerType.eq_checker.value, self.judge.checkers)
         self.assertIn(CheckerType.unordered_list_checker.value, self.judge.checkers)
 
@@ -76,6 +80,15 @@ class TestHardToolJudge(unittest.TestCase):
         self.assertFalse(self.judge.path_checker("/path/to/file1", "/path/to/file2"))
         self.assertTrue(self.judge.path_checker(None, None))
         self.assertFalse(self.judge.path_checker("/path/to/file", None))
+
+    def test_folder_name_checker(self):
+        # Test folder_name_checker
+        self.assertTrue(self.judge.folder_name_checker("INBOX", "INBOX"))
+        self.assertTrue(self.judge.folder_name_checker("Inbox", "INBOX"))
+        self.assertTrue(self.judge.folder_name_checker("trash", "TRASH"))
+        self.assertFalse(self.judge.folder_name_checker("INBOX", "SENT"))
+        self.assertTrue(self.judge.folder_name_checker(None, None))
+        self.assertFalse(self.judge.folder_name_checker("INBOX", None))
 
     def test_unordered_path_list_checker(self):
         # Test unordered_path_list_checker
@@ -217,6 +230,41 @@ class TestHardToolJudge(unittest.TestCase):
         self.agent_event.get_args.return_value["arg3"] = "different_value"
         result = self.judge.compare(self.agent_event, self.oracle_event)
         self.assertFalse(result)
+
+    def test_email_folder_names_match_in_any_case(self):
+        # The email apps accept folder names in any case
+        email = {"email_id": "email1", "recipients": ["a@b.c"], "path_to_save": "x"}
+        move = {"source_folder_name": "INBOX", "dest_folder_name": "TRASH"}
+        for function_name, oracle_folders in [
+            ("move_email", move),
+            ("forward_email", {"folder_name": "INBOX"}),
+            ("download_attachments", {"folder_name": "INBOX"}),
+        ]:
+            tool_name = f"EmailClientV2__{function_name}"
+            judge = HardToolJudge(
+                HardToolJudgeConfig(
+                    tool_name=tool_name,
+                    arg_to_checker_type=TOOL_ARG_CHECKER_TYPE_REGISTRY[tool_name],
+                )
+            )
+            self.oracle_event.get_args.return_value = {**email, **oracle_folders}
+            for arg_name, folder in oracle_folders.items():
+                for agent_folder, expected in [
+                    (folder, True),
+                    (folder.lower(), True),
+                    (folder.capitalize(), True),
+                    ("SENT", False),
+                ]:
+                    with self.subTest(function_name, arg=arg_name, folder=agent_folder):
+                        self.agent_event.get_args.return_value = {
+                            **email,
+                            **oracle_folders,
+                            arg_name: agent_folder,
+                        }
+                        self.assertEqual(
+                            judge.compare(self.agent_event, self.oracle_event),
+                            expected,
+                        )
 
 
 class TestSoftToolJudge(unittest.TestCase):
