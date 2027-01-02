@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from are.simulation.agents.are_simulation_agent_config import LLMEngineConfig
 from are.simulation.cli.utils import run_scenarios_by_json_files
 from are.simulation.multi_scenario_runner import (
     MultiScenarioRunner,
@@ -415,3 +416,64 @@ def test_multi_scenario_validation_result_add_result():
     scenario2_id, scenario2_run = scenario2_run1_key
     assert scenario2_id == "scenario2"
     assert scenario2_run == 1
+
+
+def test_agent2agent_and_judge_options_reach_the_scenario_runner(tmp_path):
+    """Test that each scenario runs with the options of the multi-scenario config."""
+    judge_engine_config = LLMEngineConfig(
+        model_name="judge-model", provider="judge-provider"
+    )
+    config = MultiScenarioRunnerConfig(
+        model="test-model",
+        model_provider="main-provider",
+        endpoint="http://main",
+        agent="test-agent",
+        a2a_app_prop=1.0,
+        a2a_model="app-model",
+        a2a_model_provider="app-provider",
+        a2a_endpoint="http://app",
+        judge_engine_config=judge_engine_config,
+        max_concurrent_scenarios=1,
+        enable_caching=False,
+        output_dir=str(tmp_path),
+    )
+
+    with patch.object(
+        ScenarioRunner, "run", return_value=ScenarioValidationResult(success=True)
+    ) as mock_run:
+        MultiScenarioRunner().run(config, [MockSlowScenario("scenario")])
+
+    scenario_config = mock_run.call_args.args[0]
+    assert scenario_config.a2a_model == "app-model"
+    assert scenario_config.a2a_model_provider == "app-provider"
+    assert scenario_config.a2a_endpoint == "http://app"
+    assert scenario_config.judge_engine_config == judge_engine_config
+
+
+def test_cached_result_is_not_reused_for_another_judge(tmp_path, monkeypatch):
+    """Test that changing the judge re-runs a scenario with caching enabled."""
+    monkeypatch.setenv("ARE_SIMULATION_CACHE_DIR", str(tmp_path / "cache"))
+
+    scenario = MockSlowScenario("scenario")
+    scenario.tags, scenario.events = (), []
+
+    def run(judge_model: str, success: bool) -> tuple[bool | None, int]:
+        config = MultiScenarioRunnerConfig(
+            model="test-model",
+            agent="test-agent",
+            judge_engine_config=LLMEngineConfig(model_name=judge_model),
+            max_concurrent_scenarios=1,
+            enable_caching=True,
+            output_dir=str(tmp_path / "out"),
+        )
+        with patch.object(
+            ScenarioRunner,
+            "run",
+            return_value=ScenarioValidationResult(success=success),
+        ) as mock_run:
+            result = MultiScenarioRunner().run(config, [scenario])
+        return result.scenario_results[("scenario", None)].success, mock_run.call_count
+
+    assert run("judge-a", False) == (False, 1)
+    assert run("judge-a", True) == (False, 0)  # Cached
+    assert run("judge-b", True) == (True, 1)
